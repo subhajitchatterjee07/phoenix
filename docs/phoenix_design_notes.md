@@ -338,3 +338,11 @@ them as not done (extra rule, extra write per step). Visibility comes from logs/
   (phase 7), task input `approval: true` makes the workflow request approval of the report
   before any email (the same stand-in pattern as `email`, D-27). A REJECTED that reaches the
   worker anyway is a `TaskFailed` verdict; normally the API fails the task itself (§5.7).
+- Approve / reject (PHX-046, 29 Nov 2026). Two gaps in LLD §5.7. (1) Who decides: the body
+  carries `decidedBy` (plus an optional `comment`). There's no auth yet; who may approve is
+  a later design item, logged as a known gap. (2) Which step: the task row doesn't record
+  the step it waits at, and approving the wrong one would set PENDING and loop the task
+  back into parking forever. Decided: derive it. A parked task waits at its first step with
+  no event (`max(step_id) + 1`), and the guarded UPDATE checks that in the same statement:
+  a wrong step is a 409. No new column. Reject also writes `failure_reason`, so
+  `GET /tasks/:id` says who rejected it and why.

@@ -402,6 +402,12 @@ BEGIN
   -- rowCount 0 → ROLLBACK, 409 Conflict (double click, wrong state)
 COMMIT
 ```
+As built (PHX-046, D-41): the guarded UPDATE runs first (it row-locks the task, so a concurrent
+second click waits, then matches 0 rows → 409), then the INSERT. It also checks the step:
+`$step = max(events.step_id) + 1` (a parked task waits at its first unsaved step). Without that,
+approving the wrong step would set PENDING and the worker would park again forever. Reject also
+sets `failure_reason = 'rejected by <who>: <comment>'`. Body `{ decidedBy, comment? }`, not
+authenticated yet (known gap).
 
 ---
 
