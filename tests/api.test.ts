@@ -1,7 +1,7 @@
 import type pg from "pg";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { buildApi } from "../src/api.js";
-import { saveEvent } from "../src/queries.js";
+import { parkForApproval, saveEvent } from "../src/queries.js";
 import { seedRunningTask } from "../testing/seed.js";
 import { createTestDb } from "../testing/test-db.js";
 
@@ -78,4 +78,47 @@ it.each(["steps", "outbox"])("GET /tasks/:id/%s: [] for a task with none yet, 40
   expect((await api.inject({ url: `/tasks/${taskId}/${path}` })).json()).toEqual([]);
   expect((await api.inject({ url: `/tasks/999999/${path}` })).statusCode).toBe(404);
   expect((await api.inject({ url: `/tasks/abc/${path}` })).statusCode).toBe(400);
+});
+
+// A task parked for approval at step 2 (step 1 saved), as requestApproval leaves it.
+const waiting = async () => {
+  const id = await seedRunningTask(db, "g", sources);
+  await saveEvent({ taskId: id, stepId: 1, stepType: "t", inputHash: "h", status: "OK", result: "r", error: null, attempts: 1, tokens: 0, fencingToken: 0 }, db);
+  await parkForApproval(id, 0, db);
+  return id;
+};
+const act = (id: number, action: string, step = 2, payload: object = { decidedBy: "alice" }) =>
+  api.inject({ method: "POST", url: `/tasks/${id}/steps/${step}/${action}`, payload });
+const state = async (id: number) => (await db.query(`SELECT status, failure_reason,
+  (SELECT json_agg(decision) FROM decisions d WHERE d.task_id = t.task_id) AS decisions FROM tasks t WHERE task_id = $1`, [id])).rows[0];
+
+it("approve: 200, the task goes back to PENDING for a worker, the decision is recorded", async () => {
+  const id = await waiting();
+  const res = await act(id, "approve");
+  expect(res.statusCode).toBe(200);
+  expect(res.json()).toEqual({ taskId: id, status: "PENDING" });
+  expect(await state(id)).toEqual({ status: "PENDING", failure_reason: null, decisions: ["APPROVED"] });
+});
+
+it("reject: 200, the task is FAILED with who and why", async () => {
+  const id = await waiting();
+  expect((await act(id, "reject", 2, { decidedBy: "bob", comment: "too long" })).json()).toEqual({ taskId: id, status: "FAILED" });
+  expect(await state(id)).toEqual({ status: "FAILED", failure_reason: "rejected by bob: too long", decisions: ["REJECTED"] });
+});
+
+it("a double approve at the same moment: one 200, one 409, one decision", async () => {
+  const id = await waiting();
+  const codes = (await Promise.all([act(id, "approve"), act(id, "approve")])).map((r) => r.statusCode).sort();
+  expect(codes).toEqual([200, 409]);
+  expect((await state(id)).decisions).toEqual(["APPROVED"]);
+});
+
+it("the wrong step, or a task that isn't waiting: 409 and nothing changes; no task 404; no decidedBy 400", async () => {
+  const id = await waiting();
+  expect((await act(id, "approve", 7)).statusCode).toBe(409); // it waits at step 2
+  expect(await state(id)).toEqual({ status: "WAITING_APPROVAL", failure_reason: null, decisions: null });
+  const running = await seedRunningTask(db, "g", sources);
+  expect((await act(running, "approve", 1)).statusCode).toBe(409);
+  expect((await act(999999, "approve")).statusCode).toBe(404);
+  expect((await act(id, "approve", 2, {})).statusCode).toBe(400);
 });

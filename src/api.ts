@@ -4,7 +4,7 @@ import type pg from "pg";
 import { z } from "zod";
 import "./config.js"; // validates the environment before anything starts
 import { pool } from "./db.js";
-import { createTask, getTask, listOutbox, listSteps } from "./queries.js";
+import { createTask, decide, getTask, listOutbox, listSteps } from "./queries.js";
 import { Input } from "./workflows.js";
 
 // LLD §8. The API writes only `tasks` (and later `decisions`), never `events` or `outbox`.
@@ -15,6 +15,7 @@ const NewTaskBody = z.object({
   tokenBudget: z.number().int().positive().optional(),
 });
 const TaskId = z.coerce.number().int().positive();
+const DecisionBody = z.object({ decidedBy: z.string().min(1), comment: z.string().optional() }); // no auth yet (D-41)
 
 /** zod in each handler (D-39): the parsed value, or a 400 already sent. */
 function parse<T>(schema: z.ZodType<T>, value: unknown, reply: FastifyReply): T | undefined {
@@ -24,7 +25,7 @@ function parse<T>(schema: z.ZodType<T>, value: unknown, reply: FastifyReply): T 
   return undefined;
 }
 
-export function buildApi(db: Pick<pg.Pool, "query"> = pool) {
+export function buildApi(db: pg.Pool = pool) {
   const app = Fastify();
 
   app.post("/tasks", async (req, reply) => {
@@ -46,6 +47,20 @@ export function buildApi(db: Pick<pg.Pool, "query"> = pool) {
       if (id === undefined) return reply;
       if (!(await getTask(id, db))) return reply.code(404).send({ error: `no task ${id}` });
       return list(id, db);
+    });
+  }
+
+  // LLD §5.7: a person decides on the approval step the task is waiting at.
+  for (const [action, decision] of [["approve", "APPROVED"], ["reject", "REJECTED"]] as const) {
+    app.post<{ Params: { id: string; step: string } }>(`/tasks/:id/steps/:step/${action}`, async (req, reply) => {
+      const id = parse(TaskId, req.params.id, reply);
+      const stepId = id === undefined ? undefined : parse(TaskId, req.params.step, reply);
+      const body = stepId === undefined ? undefined : parse(DecisionBody, req.body, reply);
+      if (id === undefined || stepId === undefined || !body) return reply;
+      if (!(await getTask(id, db))) return reply.code(404).send({ error: `no task ${id}` });
+      const status = await decide(id, stepId, { decision, decidedBy: body.decidedBy, comment: body.comment ?? null }, db);
+      if (!status) return reply.code(409).send({ error: `task ${id} is not waiting for approval at step ${stepId}` });
+      return { taskId: id, status };
     });
   }
 
