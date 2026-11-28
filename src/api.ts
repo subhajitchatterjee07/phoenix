@@ -1,7 +1,74 @@
-import Fastify from "fastify";
+import { pathToFileURL } from "node:url";
+import Fastify, { type FastifyReply } from "fastify";
+import type pg from "pg";
+import { z } from "zod";
 import "./config.js"; // validates the environment before anything starts
+import { pool } from "./db.js";
+import { createTask, decide, getTask, listOutbox, listSteps } from "./queries.js";
+import { Input } from "./workflows.js";
 
-// Stub (PHX-010): listens on 8000 with no routes; the real API arrives in PHX-043.
-const app = Fastify();
-await app.listen({ host: "0.0.0.0", port: 8000 });
-console.log("api listening on 8000 (stub: no routes yet)");
+// LLD §8. The API writes only `tasks` (and later `decisions`), never `events` or `outbox`.
+const NewTaskBody = z.object({
+  goal: z.string().min(1),
+  input: Input, // the workflow's own schema: a bad input is a 400 now, not a FAILED task later
+  maxSteps: z.number().int().positive().optional(),
+  tokenBudget: z.number().int().positive().optional(),
+});
+const TaskId = z.coerce.number().int().positive();
+const DecisionBody = z.object({ decidedBy: z.string().min(1), comment: z.string().optional() }); // no auth yet (D-41)
+
+/** zod in each handler (D-39): the parsed value, or a 400 already sent. */
+function parse<T>(schema: z.ZodType<T>, value: unknown, reply: FastifyReply): T | undefined {
+  const result = schema.safeParse(value);
+  if (result.success) return result.data;
+  void reply.code(400).send({ error: z.prettifyError(result.error) });
+  return undefined;
+}
+
+export function buildApi(db: pg.Pool = pool) {
+  const app = Fastify();
+
+  app.post("/tasks", async (req, reply) => {
+    const body = parse(NewTaskBody, req.body, reply);
+    if (!body) return reply;
+    return reply.code(201).send({ taskId: await createTask(body, db) });
+  });
+
+  app.get<{ Params: { id: string } }>("/tasks/:id", async (req, reply) => {
+    const id = parse(TaskId, req.params.id, reply);
+    if (id === undefined) return reply;
+    return (await getTask(id, db)) ?? reply.code(404).send({ error: `no task ${id}` });
+  });
+
+  // A task's steps and its outbox: 404 if there is no such task, [] if it has none yet.
+  for (const [path, list] of [["steps", listSteps], ["outbox", listOutbox]] as const) {
+    app.get<{ Params: { id: string } }>(`/tasks/:id/${path}`, async (req, reply) => {
+      const id = parse(TaskId, req.params.id, reply);
+      if (id === undefined) return reply;
+      if (!(await getTask(id, db))) return reply.code(404).send({ error: `no task ${id}` });
+      return list(id, db);
+    });
+  }
+
+  // LLD §5.7: a person decides on the approval step the task is waiting at.
+  for (const [action, decision] of [["approve", "APPROVED"], ["reject", "REJECTED"]] as const) {
+    app.post<{ Params: { id: string; step: string } }>(`/tasks/:id/steps/:step/${action}`, async (req, reply) => {
+      const id = parse(TaskId, req.params.id, reply);
+      const stepId = id === undefined ? undefined : parse(TaskId, req.params.step, reply);
+      const body = stepId === undefined ? undefined : parse(DecisionBody, req.body, reply);
+      if (id === undefined || stepId === undefined || !body) return reply;
+      if (!(await getTask(id, db))) return reply.code(404).send({ error: `no task ${id}` });
+      const status = await decide(id, stepId, { decision, decidedBy: body.decidedBy, comment: body.comment ?? null }, db);
+      if (!status) return reply.code(409).send({ error: `task ${id} is not waiting for approval at step ${stepId}` });
+      return { taskId: id, status };
+    });
+  }
+
+  return app;
+}
+
+// Entry: node dist/src/api.js
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  await buildApi().listen({ host: "0.0.0.0", port: 8000 });
+  console.log("api listening on 8000");
+}

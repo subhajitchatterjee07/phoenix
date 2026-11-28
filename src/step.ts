@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type pg from "pg";
 import { config } from "./config.js";
-import { cooldownRemainingMs, extendCooldown, loadEvent, saveEvent, type OutboxRow } from "./queries.js";
+import { cooldownRemainingMs, extendCooldown, loadDecision, loadEvent, parkForApproval, saveEvent, type Decision, type OutboxRow } from "./queries.js";
 
 /**
  * JSON text that is identical for equal values: object keys sorted at every level,
@@ -255,6 +255,18 @@ export async function now(ctx: StepContext): Promise<number> {
 /** A random number in [0, 1), drawn once and replayed forever after. */
 export async function random(ctx: StepContext): Promise<number> {
   return expectOk(await step(ctx, "random", {}, async () => ({ value: Math.random() })));
+}
+
+/** LLD §4.6: a person's decision on `args`. None yet: park the task (guarded) and Suspend, saving
+ *  nothing, so the step "never happened". After the API records a decision and a worker claims the
+ *  task again, the replay gets here, finds it, and step() saves it. */
+export async function requestApproval<A>(ctx: StepContext, args: A): Promise<Decision> {
+  return expectOk(await step(ctx, "request_approval", args, async (_args, { stepId }) => {
+    const decision = await loadDecision(ctx.taskId, stepId, ctx.db);
+    if (decision) return { value: decision };
+    if (!(await parkForApproval(ctx.taskId, ctx.token, ctx.db))) throw new Fenced(`task ${ctx.taskId}: not mine any more, can't park`);
+    throw new Suspend(`task ${ctx.taskId} step ${stepId}: waiting for approval`);
+  }));
 }
 
 function expectOk<T>(result: StepResult<T>): T {

@@ -293,6 +293,11 @@ requestApproval(ctx, summaryStepId):           // registry step
   save events row with d (guarded), return d
   // REJECTED never reaches here: the API set the task to FAILED
 ```
+As built (PHX-045, D-40): `requestApproval(ctx, args)` is a built-in step on top of `step()`.
+Its fn reads the decision for its own step id; none → guarded park (my token + live lease +
+RUNNING; 0 rows → `Fenced`) and `Suspend`, so step() saves nothing; found → returned and saved.
+Until the planner, task input `approval: true` makes the workflow request approval of the report
+before any email; a REJECTED that still arrives is a `TaskFailed` verdict.
 
 ---
 
@@ -397,6 +402,12 @@ BEGIN
   -- rowCount 0 → ROLLBACK, 409 Conflict (double click, wrong state)
 COMMIT
 ```
+As built (PHX-046, D-41): the guarded UPDATE runs first (it row-locks the task, so a concurrent
+second click waits, then matches 0 rows → 409), then the INSERT. It also checks the step:
+`$step = max(events.step_id) + 1` (a parked task waits at its first unsaved step). Without that,
+approving the wrong step would set PENDING and the worker would park again forever. Reject also
+sets `failure_reason = 'rejected by <who>: <comment>'`. Body `{ decidedBy, comment? }`, not
+authenticated yet (known gap).
 
 ---
 
@@ -495,14 +506,15 @@ while (true) {
 
 | Method | Path | Does |
 |---|---|---|
-| POST | `/tasks` | body `{ goal, maxSteps?, tokenBudget? }` → insert PENDING → `201 { taskId }` |
+| POST | `/tasks` | body `{ goal, input, maxSteps?, tokenBudget? }` (`input` checked with the workflow's own schema, D-39) → insert PENDING → `201 { taskId }`; a bad body → `400 { error }` naming the field |
 | GET | `/tasks/:id` | status, failureReason, tokensUsed |
-| GET | `/tasks/:id/steps` | events rows (results, errors) |
-| GET | `/tasks/:id/outbox` | delivery status of side effects |
+| GET | `/tasks/:id/steps` | events rows in step order: `stepId, stepType, status, result, error, attempts, tokens, createdAt` |
+| GET | `/tasks/:id/outbox` | delivery status of side effects: `stepId, kind, guarantee, recipient, status, attempts, lastError, nextAttemptAt, sentAt` (no payload) |
 | POST | `/tasks/:id/steps/:step/approve` | §5.7 with APPROVED → `200` or `409` |
 | POST | `/tasks/:id/steps/:step/reject` | §5.7 with REJECTED |
 
-The API never writes `events` or `outbox`. An MCP adapter for AI assistants, if added, calls
+The `GET /tasks/:id/...` routes answer 404 for no such task and `[]` for a task with no rows yet;
+there's no pagination (a 200-step task's steps can be a few MB). The API never writes `events` or `outbox`. An MCP adapter for AI assistants, if added, calls
 these endpoints and does not expose approve/reject.
 
 ---
@@ -543,7 +555,7 @@ Every value is an environment variable of the same name, validated at boot by `s
 | `chaos/kill-loop.sh` | `npm run chaos:kill -- KILLS SOURCES`: one long task, kill + restart the worker KILLS times, wait for DONE, print LLM calls per step. Until leases (phase 5) it simulates lease expiry by setting the task back to PENDING |
 | `chaos/freeze.sh` | `npm run chaos:freeze -- SECONDS [CONTAINER]`: freeze a worker (default: a random one) for N s, then thaw it. Uses `docker pause` (cgroup freezer): with `init: true`, `SIGSTOP` stops only docker-init while node keeps running (D-35) |
 | `tests/block-loop.test.ts` | Reproduces §4.4 in-process: a step busy-waits synchronously while another process takes the task over; the blocked step's save is rejected (`Fenced`) (D-35) |
-| Assertions | Chaos 2: task DONE with every step saved; every step called ≥ 1; extra LLM calls ≤ kills (only the step in flight at a crash may repeat). Chaos 3 (`chaos/p3-ratelimit.sh`, 30% 429s; since PHX-067 a 429 doesn't use an attempt): every task DONE, no ERROR rows; per step, LLM calls ≥ saved attempts, and some step made more calls than attempts (429s retried without counting). Chaos 4 (`chaos/p4-outbox.sh`): crash at each failpoint (worker: `between_event_and_outbox` leaves no rows, `after_outbox_commit` leaves event + 1 outbox row; dispatcher: `after_send_before_sent`); then all tasks DONE, one outbox row per task, all SENT, provider keys = outbox keys, each delivered once, ≥ 1 resent and deduped. Chaos 5 (`chaos/p5-leases.sh`, real leases): `kill -9` the owner mid-task, and separately freeze it 60 s; each time another worker takes over within 38 s (lease 30 + poll 5 + jitter 1 + 2 s slack, D-36), the task ends DONE with every step saved and ≤ 1 extra LLM call; the woken frozen worker is fenced, and no event carries its old token after the new owner's first event |
+| Assertions | Chaos 2: task DONE with every step saved; every step called ≥ 1; extra LLM calls ≤ kills (only the step in flight at a crash may repeat). Chaos 3 (`chaos/p3-ratelimit.sh`, 30% 429s; since PHX-067 a 429 doesn't use an attempt): every task DONE, no ERROR rows; per step, LLM calls ≥ saved attempts, and some step made more calls than attempts (429s retried without counting). Chaos 4 (`chaos/p4-outbox.sh`): crash at each failpoint (worker: `between_event_and_outbox` leaves no rows, `after_outbox_commit` leaves event + 1 outbox row; dispatcher: `after_send_before_sent`); then all tasks DONE, one outbox row per task, all SENT, provider keys = outbox keys, each delivered once, ≥ 1 resent and deduped. Chaos 5 (`chaos/p5-leases.sh`, real leases): `kill -9` the owner mid-task, and separately freeze it 60 s; each time another worker takes over within 38 s (lease 30 + poll 5 + jitter 1 + 2 s slack, D-36), the task ends DONE with every step saved and ≤ 1 extra LLM call; the woken frozen worker is fenced, and no event carries its old token after the new owner's first event. Chaos 6 (`chaos/p6-approval.sh`, all through the API): a task with `approval: true` and an email parks; `docker compose down` + `up` (everything, Postgres too); a poll cycle later it is still WAITING_APPROVAL with the same fencing token (nobody claimed it); approve the step it waits at; DONE, 0 LLM calls for the steps before the approval since the restart, the decision saved as a step, 1 email delivered |
 
 ---
 

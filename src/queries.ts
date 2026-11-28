@@ -141,3 +141,93 @@ export async function extendCooldown(provider: string, ms: number, db: Pick<pg.P
     [provider, ms],
   );
 }
+
+export type NewTask = { goal: string; input: unknown; maxSteps?: number | undefined; tokenBudget?: number | undefined };
+export type TaskView = { taskId: number; goal: string; status: string; failureReason: string | null; tokensUsed: number };
+
+/** LLD §8 POST /tasks: a new PENDING task; any worker's next poll claims it. */
+export async function createTask(t: NewTask, db: Pick<pg.Pool, "query"> = pool): Promise<number> {
+  const { rows } = await db.query<{ taskId: number }>(
+    `INSERT INTO tasks (goal, input, max_steps, token_budget) VALUES ($1, $2, $3, $4) RETURNING task_id AS "taskId"`,
+    [t.goal, JSON.stringify(t.input), t.maxSteps ?? config.DEFAULT_MAX_STEPS, t.tokenBudget ?? null],
+  );
+  return rows[0]!.taskId;
+}
+
+/** LLD §8 GET /tasks/:id, or null if there is no such task. */
+export async function getTask(taskId: number, db: Pick<pg.Pool, "query"> = pool): Promise<TaskView | null> {
+  const { rows } = await db.query<TaskView>(
+    `SELECT task_id AS "taskId", goal, status, failure_reason AS "failureReason", tokens_used AS "tokensUsed"
+     FROM tasks WHERE task_id = $1`,
+    [taskId],
+  );
+  return rows[0] ?? null;
+}
+
+/** LLD §8 GET /tasks/:id/steps: every finished step, in order, with its saved outcome. */
+export async function listSteps(taskId: number, db: Pick<pg.Pool, "query"> = pool) {
+  const { rows } = await db.query(
+    `SELECT step_id AS "stepId", step_type AS "stepType", status, result_inline AS result, error, attempts, tokens,
+            created_at AS "createdAt"
+     FROM events WHERE task_id = $1 ORDER BY step_id`,
+    [taskId],
+  );
+  return rows;
+}
+
+/** LLD §8 GET /tasks/:id/outbox: delivery status of the task's side effects (no payloads). */
+export async function listOutbox(taskId: number, db: Pick<pg.Pool, "query"> = pool) {
+  const { rows } = await db.query(
+    `SELECT step_id AS "stepId", kind, guarantee, recipient, status, attempts, last_error AS "lastError",
+            next_attempt_at AS "nextAttemptAt", sent_at AS "sentAt"
+     FROM outbox WHERE task_id = $1 ORDER BY step_id`,
+    [taskId],
+  );
+  return rows;
+}
+
+export type Decision = { decision: "APPROVED" | "REJECTED"; decidedBy: string; comment: string | null };
+
+/** LLD §4.6: a person's decision on approval step `stepId`, or null if nobody has decided yet. */
+export async function loadDecision(taskId: number, stepId: number, db: Pick<pg.Pool, "query"> = pool): Promise<Decision | null> {
+  const { rows } = await db.query<Decision>(
+    `SELECT decision, decided_by AS "decidedBy", comment FROM decisions WHERE task_id = $1 AND step_id = $2`,
+    [taskId, stepId],
+  );
+  return rows[0] ?? null;
+}
+
+/** LLD §4.6: park my task until someone decides, with no owner and no lease. false = not mine any more. */
+export async function parkForApproval(taskId: number, token: number, db: Pick<pg.Pool, "query"> = pool): Promise<boolean> {
+  const { rowCount } = await db.query(
+    `UPDATE tasks SET status = 'WAITING_APPROVAL', owner = NULL, lease_expires_at = NULL, updated_at = now()
+     WHERE task_id = $1 AND fencing_token = $2 AND lease_expires_at > now() AND status = 'RUNNING'`,
+    [taskId, token],
+  );
+  return rowCount === 1;
+}
+
+/**
+ * LLD §5.7 approve / reject, in ONE transaction: the task leaves WAITING_APPROVAL (APPROVED →
+ * PENDING, a worker resumes it; REJECTED → FAILED) and the decision is recorded. Only for the
+ * step it is waiting at: the first step with no event (D-41). null = not waiting there (409).
+ */
+export async function decide(taskId: number, stepId: number, d: Decision, db: pg.Pool = pool): Promise<string | null> {
+  return withTransaction(async (client) => {
+    // The UPDATE row-locks the task: a second click waits, then finds it no longer WAITING.
+    const { rows } = await client.query<{ status: string }>(
+      `UPDATE tasks SET status = CASE WHEN $3::text = 'APPROVED' THEN 'PENDING' ELSE 'FAILED' END,
+              failure_reason = CASE WHEN $3::text = 'APPROVED' THEN NULL ELSE 'rejected by ' || $4 || coalesce(': ' || $5, '') END,
+              updated_at = now()
+       WHERE task_id = $1 AND status = 'WAITING_APPROVAL'
+         AND $2 = (SELECT coalesce(max(step_id), 0) + 1 FROM events WHERE task_id = $1)
+       RETURNING status`,
+      [taskId, stepId, d.decision, d.decidedBy, d.comment],
+    );
+    if (!rows[0]) return null;
+    await client.query("INSERT INTO decisions (task_id, step_id, decision, decided_by, comment) VALUES ($1, $2, $3, $4, $5)", [
+      taskId, stepId, d.decision, d.decidedBy, d.comment,
+    ]);
+    return rows[0].status;
+  }, db);
+}

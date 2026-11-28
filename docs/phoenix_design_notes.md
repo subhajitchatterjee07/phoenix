@@ -323,3 +323,26 @@ them as not done (extra rule, extra write per step). Visibility comes from logs/
   N min". This supersedes D-24's Chaos 3 rule: with only 429s injected nothing can give up
   any more, so the gate is now strict (every task DONE, no ERROR rows), and "retries
   happened" means a step made more calls than its saved attempts.
+- API bodies (PHX-043, 29 Nov 2026). LLD §8's `POST /tasks` body had no `input`, but every
+  task needs `input.sources`, so an API-created task would always have ended FAILED.
+  Decided: `input` is required and checked with the workflow's own zod schema (`Input`,
+  exported from `workflows.ts`: one source of truth), so a bad input is a 400 at once, not
+  a FAILED task later. zod runs in each handler (`safeParse` → 400 with
+  `z.prettifyError`), with no Fastify type-provider dependency. `maxSteps` defaults to
+  `DEFAULT_MAX_STEPS`, and `tokenBudget` to none.
+- Approval step (PHX-045, 29 Nov 2026). LLD §4.6 sketched `requestApproval` as its own code
+  (lookup, park, save). Decided: build it ON `step()`. Its fn reads the decision for its own
+  step id; with none, it parks the task (guarded like a save: my token + live lease +
+  RUNNING, so owner and lease are cleared) and throws `Suspend`, which `step()` doesn't save.
+  Replay, NonDeterminism, the step limit and the guarded save come free. Until the planner
+  (phase 7), task input `approval: true` makes the workflow request approval of the report
+  before any email (the same stand-in pattern as `email`, D-27). A REJECTED that reaches the
+  worker anyway is a `TaskFailed` verdict; normally the API fails the task itself (§5.7).
+- Approve / reject (PHX-046, 29 Nov 2026). Two gaps in LLD §5.7. (1) Who decides: the body
+  carries `decidedBy` (plus an optional `comment`). There's no auth yet; who may approve is
+  a later design item, logged as a known gap. (2) Which step: the task row doesn't record
+  the step it waits at, and approving the wrong one would set PENDING and loop the task
+  back into parking forever. Decided: derive it. A parked task waits at its first step with
+  no event (`max(step_id) + 1`), and the guarded UPDATE checks that in the same statement:
+  a wrong step is a 409. No new column. Reject also writes `failure_reason`, so
+  `GET /tasks/:id` says who rejected it and why.
