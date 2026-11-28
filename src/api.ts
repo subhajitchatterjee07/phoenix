@@ -4,7 +4,7 @@ import type pg from "pg";
 import { z } from "zod";
 import "./config.js"; // validates the environment before anything starts
 import { pool } from "./db.js";
-import { createTask, getTask } from "./queries.js";
+import { createTask, getTask, listOutbox, listSteps } from "./queries.js";
 import { Input } from "./workflows.js";
 
 // LLD §8. The API writes only `tasks` (and later `decisions`), never `events` or `outbox`.
@@ -38,6 +38,16 @@ export function buildApi(db: Pick<pg.Pool, "query"> = pool) {
     if (id === undefined) return reply;
     return (await getTask(id, db)) ?? reply.code(404).send({ error: `no task ${id}` });
   });
+
+  // A task's steps and its outbox: 404 if there is no such task, [] if it has none yet.
+  for (const [path, list] of [["steps", listSteps], ["outbox", listOutbox]] as const) {
+    app.get<{ Params: { id: string } }>(`/tasks/:id/${path}`, async (req, reply) => {
+      const id = parse(TaskId, req.params.id, reply);
+      if (id === undefined) return reply;
+      if (!(await getTask(id, db))) return reply.code(404).send({ error: `no task ${id}` });
+      return list(id, db);
+    });
+  }
 
   return app;
 }

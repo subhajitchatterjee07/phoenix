@@ -163,3 +163,25 @@ export async function getTask(taskId: number, db: Pick<pg.Pool, "query"> = pool)
   );
   return rows[0] ?? null;
 }
+
+/** LLD §8 GET /tasks/:id/steps: every finished step, in order, with its saved outcome. */
+export async function listSteps(taskId: number, db: Pick<pg.Pool, "query"> = pool) {
+  const { rows } = await db.query(
+    `SELECT step_id AS "stepId", step_type AS "stepType", status, result_inline AS result, error, attempts, tokens,
+            created_at AS "createdAt"
+     FROM events WHERE task_id = $1 ORDER BY step_id`,
+    [taskId],
+  );
+  return rows;
+}
+
+/** LLD §8 GET /tasks/:id/outbox: delivery status of the task's side effects (no payloads). */
+export async function listOutbox(taskId: number, db: Pick<pg.Pool, "query"> = pool) {
+  const { rows } = await db.query(
+    `SELECT step_id AS "stepId", kind, guarantee, recipient, status, attempts, last_error AS "lastError",
+            next_attempt_at AS "nextAttemptAt", sent_at AS "sentAt"
+     FROM outbox WHERE task_id = $1 ORDER BY step_id`,
+    [taskId],
+  );
+  return rows;
+}
