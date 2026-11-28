@@ -40,3 +40,16 @@ it.each([
   expect(res.json().error).toMatch(field);
   expect((await db.query("SELECT count(*)::int AS n FROM tasks")).rows[0].n).toBe(before);
 });
+
+it("GET /tasks/:id: status, failureReason, tokensUsed", async () => {
+  const { taskId } = (await post({ goal: "g", input: sources })).json();
+  await db.query("UPDATE tasks SET status = 'FAILED', failure_reason = 'TaskFailed: x', tokens_used = 42 WHERE task_id = $1", [taskId]);
+  const res = await api.inject({ url: `/tasks/${taskId}` });
+  expect(res.statusCode).toBe(200);
+  expect(res.json()).toEqual({ taskId, goal: "g", status: "FAILED", failureReason: "TaskFailed: x", tokensUsed: 42 });
+});
+
+it("GET /tasks/:id: 404 for an unknown task, 400 for an id that isn't a number", async () => {
+  expect((await api.inject({ url: "/tasks/999999" })).statusCode).toBe(404);
+  expect((await api.inject({ url: "/tasks/abc" })).statusCode).toBe(400);
+});

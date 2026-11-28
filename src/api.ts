@@ -4,7 +4,7 @@ import type pg from "pg";
 import { z } from "zod";
 import "./config.js"; // validates the environment before anything starts
 import { pool } from "./db.js";
-import { createTask } from "./queries.js";
+import { createTask, getTask } from "./queries.js";
 import { Input } from "./workflows.js";
 
 // LLD §8. The API writes only `tasks` (and later `decisions`), never `events` or `outbox`.
@@ -14,6 +14,7 @@ const NewTaskBody = z.object({
   maxSteps: z.number().int().positive().optional(),
   tokenBudget: z.number().int().positive().optional(),
 });
+const TaskId = z.coerce.number().int().positive();
 
 /** zod in each handler (D-39): the parsed value, or a 400 already sent. */
 function parse<T>(schema: z.ZodType<T>, value: unknown, reply: FastifyReply): T | undefined {
@@ -30,6 +31,12 @@ export function buildApi(db: Pick<pg.Pool, "query"> = pool) {
     const body = parse(NewTaskBody, req.body, reply);
     if (!body) return reply;
     return reply.code(201).send({ taskId: await createTask(body, db) });
+  });
+
+  app.get<{ Params: { id: string } }>("/tasks/:id", async (req, reply) => {
+    const id = parse(TaskId, req.params.id, reply);
+    if (id === undefined) return reply;
+    return (await getTask(id, db)) ?? reply.code(404).send({ error: `no task ${id}` });
   });
 
   return app;

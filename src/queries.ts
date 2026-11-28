@@ -143,6 +143,7 @@ export async function extendCooldown(provider: string, ms: number, db: Pick<pg.P
 }
 
 export type NewTask = { goal: string; input: unknown; maxSteps?: number | undefined; tokenBudget?: number | undefined };
+export type TaskView = { taskId: number; goal: string; status: string; failureReason: string | null; tokensUsed: number };
 
 /** LLD §8 POST /tasks: a new PENDING task; any worker's next poll claims it. */
 export async function createTask(t: NewTask, db: Pick<pg.Pool, "query"> = pool): Promise<number> {
@@ -151,4 +152,14 @@ export async function createTask(t: NewTask, db: Pick<pg.Pool, "query"> = pool):
     [t.goal, JSON.stringify(t.input), t.maxSteps ?? config.DEFAULT_MAX_STEPS, t.tokenBudget ?? null],
   );
   return rows[0]!.taskId;
+}
+
+/** LLD §8 GET /tasks/:id, or null if there is no such task. */
+export async function getTask(taskId: number, db: Pick<pg.Pool, "query"> = pool): Promise<TaskView | null> {
+  const { rows } = await db.query<TaskView>(
+    `SELECT task_id AS "taskId", goal, status, failure_reason AS "failureReason", tokens_used AS "tokensUsed"
+     FROM tasks WHERE task_id = $1`,
+    [taskId],
+  );
+  return rows[0] ?? null;
 }
