@@ -497,12 +497,13 @@ while (true) {
 |---|---|---|
 | POST | `/tasks` | body `{ goal, input, maxSteps?, tokenBudget? }` (`input` checked with the workflow's own schema, D-39) → insert PENDING → `201 { taskId }`; a bad body → `400 { error }` naming the field |
 | GET | `/tasks/:id` | status, failureReason, tokensUsed |
-| GET | `/tasks/:id/steps` | events rows (results, errors) |
-| GET | `/tasks/:id/outbox` | delivery status of side effects |
+| GET | `/tasks/:id/steps` | events rows in step order: `stepId, stepType, status, result, error, attempts, tokens, createdAt` |
+| GET | `/tasks/:id/outbox` | delivery status of side effects: `stepId, kind, guarantee, recipient, status, attempts, lastError, nextAttemptAt, sentAt` (no payload) |
 | POST | `/tasks/:id/steps/:step/approve` | §5.7 with APPROVED → `200` or `409` |
 | POST | `/tasks/:id/steps/:step/reject` | §5.7 with REJECTED |
 
-The API never writes `events` or `outbox`. An MCP adapter for AI assistants, if added, calls
+The `GET /tasks/:id/...` routes answer 404 for no such task and `[]` for a task with no rows yet;
+there's no pagination (a 200-step task's steps can be a few MB). The API never writes `events` or `outbox`. An MCP adapter for AI assistants, if added, calls
 these endpoints and does not expose approve/reject.
 
 ---
