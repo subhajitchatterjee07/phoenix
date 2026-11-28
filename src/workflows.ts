@@ -91,3 +91,11 @@ function valueOf<T>(result: StepResult<T>): T {
   return result.value;
 }
 
+
+/**
+ * L5 (LLD §12): every live workflow version, side by side. A task replays the version it was
+ * created with. Adding, removing or reordering steps, or changing their args, is a NEW entry;
+ * never edit one that unfinished tasks still use. New tasks get CURRENT_WORKFLOW_VERSION.
+ */
+export const WORKFLOWS: Record<number, typeof runTask> = { 1: runTask };
+export const CURRENT_WORKFLOW_VERSION = 1;

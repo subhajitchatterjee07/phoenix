@@ -363,3 +363,10 @@ them as not done (extra rule, extra write per step). Visibility comes from logs/
   Consequence (stated, not asked): `NonDeterminism` now means an existing version was edited,
   a bug. It stays on D-34's retry path, so a rollback heals the task. New tickets: PHX-069
   (version pinning), PHX-070 (JSON logs), PHX-071 (stuck queries), PHX-072 (Chaos L5).
+- Version pinning built (PHX-069, 29 Nov 2026), as decided in L5 (D-42). Migration 003 adds
+  `tasks.workflow_version` (default 1). `WORKFLOWS = { 1: runTask }` and
+  `CURRENT_WORKFLOW_VERSION = 1` live in `workflows.ts`. The API passes the current version
+  into `createTask`, and the worker passes `Object.keys(WORKFLOWS)` into `claim()`.
+  `queries.ts` takes both as arguments rather than importing `workflows.ts`, which would
+  make an import cycle (workflows → step → queries). The claim's `versions` argument
+  defaults to `[1]` for tests only.

@@ -7,9 +7,12 @@ import { pool } from "./db.js";
 import { startHeartbeat } from "./heartbeat.js";
 import { claim, type ClaimedTask } from "./queries.js";
 import { Fenced, Suspend, TaskFailed, type StepContext } from "./step.js";
-import { runTask, type Task } from "./workflows.js";
+import { WORKFLOWS } from "./workflows.js";
 
 const WORKER_ID = hostname();
+const VERSIONS = Object.keys(WORKFLOWS).map(Number); // claim only tasks this code can replay (LLD §12)
+/** Runs a claimed task with the workflow version it started on. */
+const runPinned = (ctx: StepContext, task: ClaimedTask) => WORKFLOWS[task.workflowVersion]!(ctx, task); // claim filtered on VERSIONS
 type Db = Pick<pg.Pool, "query">;
 /** LLD §5.6: end my task, guarded by my token. 0 rows: it isn't mine any more; leave it to its owner. */
 async function finish(db: Db, task: ClaimedTask, set: string, params: unknown[] = []) {
@@ -27,8 +30,8 @@ async function finish(db: Db, task: ClaimedTask, set: string, params: unknown[] 
  * DONE; FAILED on the workflow's verdict (TaskFailed); dropped on Fenced; paused on Suspend;
  * anything else is LEFT: the lease expires and another worker retries within LEASE_SECONDS.
  */
-export async function workOnce(db: Db, run: (ctx: StepContext, task: Task) => Promise<string> = runTask) {
-  const task = await claim(WORKER_ID, db);
+export async function workOnce(db: Db, run: (ctx: StepContext, task: ClaimedTask) => Promise<string> = runPinned) {
+  const task = await claim(WORKER_ID, db, VERSIONS);
   if (!task) return null;
 
   const controller = new AbortController(); // aborted by the heartbeat when the task is no longer mine

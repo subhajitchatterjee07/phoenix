@@ -5,7 +5,7 @@ import { z } from "zod";
 import "./config.js"; // validates the environment before anything starts
 import { pool } from "./db.js";
 import { createTask, decide, getTask, listOutbox, listSteps } from "./queries.js";
-import { Input } from "./workflows.js";
+import { CURRENT_WORKFLOW_VERSION, Input } from "./workflows.js";
 
 // LLD §8. The API writes only `tasks` (and later `decisions`), never `events` or `outbox`.
 const NewTaskBody = z.object({
@@ -31,7 +31,7 @@ export function buildApi(db: pg.Pool = pool) {
   app.post("/tasks", async (req, reply) => {
     const body = parse(NewTaskBody, req.body, reply);
     if (!body) return reply;
-    return reply.code(201).send({ taskId: await createTask(body, db) });
+    return reply.code(201).send({ taskId: await createTask({ ...body, workflowVersion: CURRENT_WORKFLOW_VERSION }, db) });
   });
 
   app.get<{ Params: { id: string } }>("/tasks/:id", async (req, reply) => {
