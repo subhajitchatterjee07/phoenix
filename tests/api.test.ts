@@ -10,7 +10,7 @@ let drop: () => Promise<void>;
 let api: ReturnType<typeof buildApi>;
 const sources = { sources: ["text A", "text B"] };
 const post = (payload: object) => api.inject({ method: "POST", url: "/tasks", payload });
-const row = async (id: number) => (await db.query("SELECT status, input, max_steps, token_budget FROM tasks WHERE task_id = $1", [id])).rows[0];
+const row = async (id: number) => (await db.query("SELECT status, input, max_steps, token_budget, workflow_version FROM tasks WHERE task_id = $1", [id])).rows[0];
 
 beforeAll(async () => {
   ({ pool: db, drop } = await createTestDb("api"));
@@ -21,7 +21,7 @@ afterAll(() => Promise.all([api.close(), drop()]));
 it("POST /tasks: 201 { taskId }, a PENDING task with its input and the default limits", async () => {
   const res = await post({ goal: "How do schools price lunch?", input: sources });
   expect(res.statusCode).toBe(201);
-  expect(await row(res.json().taskId)).toEqual({ status: "PENDING", input: sources, max_steps: 200, token_budget: null });
+  expect(await row(res.json().taskId)).toEqual({ status: "PENDING", input: sources, max_steps: 200, token_budget: null, workflow_version: 1 });
 });
 
 it("POST /tasks stores maxSteps and tokenBudget", async () => {

@@ -16,7 +16,7 @@ beforeEach(() => db.query("DELETE FROM tasks"));
 it("ten concurrent claimers, one PENDING task: exactly one wins, and the token goes 0 → 1", async () => {
   const id = await seedTask(db, "goal", { sources: ["a"] });
   const won = (await claimers(10)).filter((t) => t !== null);
-  expect(won).toEqual([{ taskId: id, token: 1, goal: "goal", input: { sources: ["a"] }, maxSteps: 200, tokenBudget: null, tokensUsed: 0 }]);
+  expect(won).toEqual([{ taskId: id, token: 1, goal: "goal", input: { sources: ["a"] }, maxSteps: 200, tokenBudget: null, tokensUsed: 0, workflowVersion: 1 }]);
   const { rows } = await db.query("SELECT status, owner, lease_expires_at > now() AS leased FROM tasks");
   expect(rows).toEqual([{ status: "RUNNING", owner: expect.stringMatching(/^worker-\d$/), leased: true }]);
 });
@@ -61,4 +61,11 @@ it("claims oldest first, and never a task outside PENDING / RUNNING (design rule
   expect(await claim("A", db)).toMatchObject({ taskId: older });
   expect(await claim("A", db)).toMatchObject({ goal: "newer" });
   expect(await claim("A", db)).toBeNull();
+});
+
+it("a worker claims only workflow versions it has code for (LLD §12: rolling deploys)", async () => {
+  const v2 = await seedTask(db, "made by new code");
+  await db.query("UPDATE tasks SET workflow_version = 2 WHERE task_id = $1", [v2]);
+  expect(await claim("old pod", db, [1])).toBeNull(); // has only v1: never sees the v2 task
+  expect(await claim("new pod", db, [1, 2])).toMatchObject({ taskId: v2, workflowVersion: 2 });
 });
