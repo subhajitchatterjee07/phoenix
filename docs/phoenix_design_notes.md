@@ -370,3 +370,11 @@ them as not done (extra rule, extra write per step). Visibility comes from logs/
   `queries.ts` takes both as arguments rather than importing `workflows.ts`, which would
   make an import cycle (workflows → step → queries). The claim's `versions` argument
   defaults to `[1]` for tests only.
+- JSON logs built (PHX-070, 29 Nov 2026), as decided in L5 (D-42). `src/log.ts` has pino
+  10.4.0, pinned as a direct dependency (the version Fastify already ships). Every line
+  carries `workerId`. Worker lines add `taskId` and `fencingToken`, the dispatcher's add
+  `taskId`, `stepId` and `idemKey`, and `step()` logs one `step N saved` line with all four.
+  Written synchronously: pino's default SonicBoom buffer is async, so a `kill -9` would lose
+  exactly the lines just before the crash. Two exceptions: the failpoint line stays on
+  `console.error` (synchronous to a pipe, printed right before SIGKILL), and `migrate`
+  (one-shot) prints plain text. Message wording is unchanged, so the chaos greps still match.

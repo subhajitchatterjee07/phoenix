@@ -586,7 +586,10 @@ still one atomic statement): `AND workflow_version = ANY($myVersions)`. An old p
 v2 task; once every pod is new, every version is claimable.
 
 **Observability.** JSON logs through pino (already inside Fastify), every line carrying
-`taskId`, `stepId`, `fencingToken`, `workerId`. A takeover shows as the same `taskId` with a
+`workerId`, plus `taskId`, `fencingToken` and, where there is one, `stepId`. As built (PHX-070):
+`src/log.ts`; written **synchronously** (pino's default buffer would lose the last lines before a
+`kill -9`); one `step N saved` line per saved step. Exceptions: the failpoint line stays on
+`console.error` (printed right before SIGKILL) and the one-shot `migrate` prints plain text. A takeover shows as the same `taskId` with a
 higher `fencingToken`: that is the trace across takeovers. Two alert queries:
 - stuck task: `status = 'RUNNING'` and no new `events` row for `STUCK_TASK_MINUTES`;
 - stuck delivery: outbox `PENDING` with `created_at` older than `STUCK_OUTBOX_MINUTES`.

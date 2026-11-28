@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import type pg from "pg";
 import { config } from "./config.js";
+import { log } from "./log.js";
 import { cooldownRemainingMs, extendCooldown, loadDecision, loadEvent, parkForApproval, saveEvent, type Decision, type OutboxRow } from "./queries.js";
 
 /**
@@ -240,6 +241,7 @@ export async function step<A, T>(
   }
   if (!written) throw new Fenced(`task ${ctx.taskId} step ${stepId}: not mine any more (token ${ctx.token}), nothing saved`);
   ctx.tokensUsed = used + tokens;
+  log.info({ taskId: ctx.taskId, fencingToken: ctx.token, stepId, stepType: type, status: outcome.ok ? "OK" : "ERROR", attempts }, `step ${stepId} saved`);
   return outcome;
 }
 

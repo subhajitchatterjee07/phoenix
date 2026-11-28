@@ -5,6 +5,7 @@ import type pg from "pg";
 import { config } from "./config.js";
 import { pool } from "./db.js";
 import { startHeartbeat } from "./heartbeat.js";
+import { log } from "./log.js";
 import { claim, type ClaimedTask } from "./queries.js";
 import { Fenced, Suspend, TaskFailed, type StepContext } from "./step.js";
 import { WORKFLOWS } from "./workflows.js";
@@ -14,6 +15,8 @@ const VERSIONS = Object.keys(WORKFLOWS).map(Number); // claim only tasks this co
 /** Runs a claimed task with the workflow version it started on. */
 const runPinned = (ctx: StepContext, task: ClaimedTask) => WORKFLOWS[task.workflowVersion]!(ctx, task); // claim filtered on VERSIONS
 type Db = Pick<pg.Pool, "query">;
+const taskLog = (t: ClaimedTask) => log.child({ taskId: t.taskId, fencingToken: t.token });
+
 /** LLD §5.6: end my task, guarded by my token. 0 rows: it isn't mine any more; leave it to its owner. */
 async function finish(db: Db, task: ClaimedTask, set: string, params: unknown[] = []) {
   const { rowCount } = await db.query(
@@ -21,7 +24,7 @@ async function finish(db: Db, task: ClaimedTask, set: string, params: unknown[] 
      WHERE task_id = $1 AND fencing_token = $2 AND status = 'RUNNING'`,
     [task.taskId, task.token, ...params],
   );
-  if (rowCount === 0) console.log(`task ${task.taskId}: not mine any more at the finish (token ${task.token}), left as is`);
+  if (rowCount === 0) taskLog(task).info(`task ${task.taskId}: not mine any more at the finish (token ${task.token}), left as is`);
 }
 
 /**
@@ -42,21 +45,21 @@ export async function workOnce(db: Db, run: (ctx: StepContext, task: ClaimedTask
     const report = await run(ctx, task);
     // tokens_used is already added per step by saveEvent; adding it here would count twice.
     await finish(db, task, "status = 'DONE'");
-    console.log(`task ${task.taskId} DONE by ${WORKER_ID}: ${report}`);
+    taskLog(task).info(`task ${task.taskId} DONE by ${WORKER_ID}: ${report}`);
   } catch (err) {
     if (err instanceof Fenced) {
-      console.log(`task ${task.taskId} dropped by ${WORKER_ID}: ${err.message}`); // design rule 5
+      taskLog(task).warn(`task ${task.taskId} dropped by ${WORKER_ID}: ${err.message}`); // design rule 5
       return task.taskId;
     }
     if (err instanceof Suspend) {
-      console.log(`task ${task.taskId} paused: ${err.message}`); // the step already set WAITING_APPROVAL
+      taskLog(task).info(`task ${task.taskId} paused: ${err.message}`); // the step already set WAITING_APPROVAL
     } else if (err instanceof TaskFailed) {
       await finish(db, task, "status = 'FAILED', failure_reason = $3", [String(err)]);
-      console.error(`task ${task.taskId} FAILED: ${String(err)}`);
+      taskLog(task).error(`task ${task.taskId} FAILED: ${String(err)}`);
     } else {
       // A bug, the database down at the finish, NonDeterminism after a bad deploy: a retry may
       // succeed. Repeating forever is the known poison-task gap (phase 9 DLQ, B-40).
-      console.error(`task ${task.taskId}: unexpected error, left for lease expiry and a retry: ${String(err)}`);
+      taskLog(task).error(`task ${task.taskId}: unexpected error, left for lease expiry and a retry: ${String(err)}`);
     }
   } finally {
     stopHeartbeat();
@@ -66,7 +69,7 @@ export async function workOnce(db: Db, run: (ctx: StepContext, task: ClaimedTask
 
 // Entry: node dist/src/worker.js. When idle, poll every POLL_MS ± POLL_JITTER_MS.
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  console.log(`worker ${WORKER_ID} started`);
+  log.info(`worker ${WORKER_ID} started`);
   for (;;) {
     if ((await workOnce(pool)) === null) {
       await sleep(config.POLL_MS + (Math.random() * 2 - 1) * config.POLL_JITTER_MS);

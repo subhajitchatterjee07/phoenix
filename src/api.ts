@@ -4,6 +4,7 @@ import type pg from "pg";
 import { z } from "zod";
 import "./config.js"; // validates the environment before anything starts
 import { pool } from "./db.js";
+import { log } from "./log.js";
 import { createTask, decide, getTask, listOutbox, listSteps } from "./queries.js";
 import { CURRENT_WORKFLOW_VERSION, Input } from "./workflows.js";
 
@@ -70,5 +71,5 @@ export function buildApi(db: pg.Pool = pool) {
 // Entry: node dist/src/api.js
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   await buildApi().listen({ host: "0.0.0.0", port: 8000 });
-  console.log("api listening on 8000");
+  log.info("api listening on 8000");
 }
