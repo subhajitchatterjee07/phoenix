@@ -330,3 +330,11 @@ them as not done (extra rule, extra write per step). Visibility comes from logs/
   a FAILED task later. zod runs in each handler (`safeParse` → 400 with
   `z.prettifyError`), with no Fastify type-provider dependency. `maxSteps` defaults to
   `DEFAULT_MAX_STEPS`, and `tokenBudget` to none.
+- Approval step (PHX-045, 29 Nov 2026). LLD §4.6 sketched `requestApproval` as its own code
+  (lookup, park, save). Decided: build it ON `step()`. Its fn reads the decision for its own
+  step id; with none, it parks the task (guarded like a save: my token + live lease +
+  RUNNING, so owner and lease are cleared) and throws `Suspend`, which `step()` doesn't save.
+  Replay, NonDeterminism, the step limit and the guarded save come free. Until the planner
+  (phase 7), task input `approval: true` makes the workflow request approval of the report
+  before any email (the same stand-in pattern as `email`, D-27). A REJECTED that reaches the
+  worker anyway is a `TaskFailed` verdict; normally the API fails the task itself (§5.7).

@@ -293,6 +293,11 @@ requestApproval(ctx, summaryStepId):           // registry step
   save events row with d (guarded), return d
   // REJECTED never reaches here: the API set the task to FAILED
 ```
+As built (PHX-045, D-40): `requestApproval(ctx, args)` is a built-in step on top of `step()`.
+Its fn reads the decision for its own step id; none → guarded park (my token + live lease +
+RUNNING; 0 rows → `Fenced`) and `Suspend`, so step() saves nothing; found → returned and saved.
+Until the planner, task input `approval: true` makes the workflow request approval of the report
+before any email; a REJECTED that still arrives is a `TaskFailed` verdict.
 
 ---
 

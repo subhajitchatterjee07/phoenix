@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { step, TaskFailed, type StepContext, type StepResult } from "./step.js";
+import { requestApproval, step, TaskFailed, type StepContext, type StepResult } from "./step.js";
 import { llm as defaultLlm, type ChatMessage, type LlmCall, type LlmReply } from "./tools/llm.js";
 
 export type Task = { taskId: number; goal: string; input: unknown };
@@ -11,6 +11,7 @@ const LLM = { provider: "llm" }; // every LLM step shares the provider's cool-do
 export const Input = z.object({
   sources: z.array(z.string().min(1)).min(1),
   email: z.object({ to: z.email(), guarantee: z.enum(["AT_LEAST_ONCE", "AT_MOST_ONCE"]) }).optional(),
+  approval: z.boolean().optional(), // stands in for a planned request_approval step until phase 7 (D-40)
 });
 
 /**
@@ -24,7 +25,7 @@ export async function runTask(ctx: StepContext, task: Task, llm: Llm = defaultLl
   // Fetch: deterministic (reads the task row), so not a step
   const input = Input.safeParse(task.input);
   if (!input.success) throw new TaskFailed(`invalid task input: ${z.prettifyError(input.error)}`); // a retry can't fix it
-  const { sources, email } = input.data;
+  const { sources, email, approval } = input.data;
 
   // Steps 1..N: summarise each source
   const summaries: string[] = [];
@@ -58,6 +59,13 @@ export async function runTask(ctx: StepContext, task: Task, llm: Llm = defaultLl
     );
     return { value: reply.content, tokens: reply.tokens };
   }, LLM);
+  // Step N+2: a person approves the report (the task may wait for days). REJECTED normally never
+  // gets here (the API fails the task, §5.7); if it does, it's the task's verdict.
+  if (approval) {
+    const d = await requestApproval(ctx, { report: valueOf(report) });
+    if (d.decision !== "APPROVED") throw new TaskFailed(`rejected by ${d.decidedBy}: ${d.comment ?? "no comment"}`);
+  }
+
   if (!email) return valueOf(report);
 
   // Step N+2: the LLM writes the email; the outbox row is saved with the event, and the
