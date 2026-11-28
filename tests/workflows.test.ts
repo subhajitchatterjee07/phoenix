@@ -1,6 +1,6 @@
 import type pg from "pg";
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
-import { classifyHttp, inputHash, PermanentError, type StepContext } from "../src/step.js";
+import { classifyHttp, inputHash, PermanentError, Suspend, type StepContext } from "../src/step.js";
 import { createLlm } from "../src/tools/llm.js";
 import { runTask } from "../src/workflows.js";
 import { buildFakeLlm } from "../testing/fake-llm.js";
@@ -81,4 +81,15 @@ it("every LLM step shares the provider cool-down: one 429 makes a provider_coold
   const rateLimitedOnce: typeof llm = { chat: (m, c) => (first ? ((first = false), Promise.reject(classifyHttp(429, "slow down", "0.05"))) : llm.chat(m, c)) };
   await runTask(ctx(), t, rateLimitedOnce);
   expect((await db.query("SELECT provider FROM provider_cooldown")).rows).toEqual([{ provider: "llm" }]);
+});
+
+it("approval: true parks the task after the report; once APPROVED, the re-run finishes and re-pays nothing", async () => {
+  const input = { ...task.input, approval: true };
+  t = { ...task, input, taskId: await seedRunningTask(db, task.goal, input) };
+  await expect(runTask(ctx(), t, llm)).rejects.toThrow(Suspend);
+  expect((await db.query("SELECT status FROM tasks WHERE task_id = $1", [t.taskId])).rows[0].status).toBe("WAITING_APPROVAL");
+  await db.query("INSERT INTO decisions (task_id, step_id, decision, decided_by) VALUES ($1, 5, 'APPROVED', 'alice')", [t.taskId]);
+  await db.query("UPDATE tasks SET status = 'RUNNING', lease_expires_at = now() + interval '1 hour' WHERE task_id = $1", [t.taskId]); // as a claim would
+  expect(await runTask(ctx(), t, llm)).toMatch(/^fake answer /);
+  expect(await stats()).toEqual(perStep([1, 1, 1, 1])); // the approval step calls no LLM; nothing re-paid
 });

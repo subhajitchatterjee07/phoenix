@@ -185,3 +185,24 @@ export async function listOutbox(taskId: number, db: Pick<pg.Pool, "query"> = po
   );
   return rows;
 }
+
+export type Decision = { decision: "APPROVED" | "REJECTED"; decidedBy: string; comment: string | null };
+
+/** LLD §4.6: a person's decision on approval step `stepId`, or null if nobody has decided yet. */
+export async function loadDecision(taskId: number, stepId: number, db: Pick<pg.Pool, "query"> = pool): Promise<Decision | null> {
+  const { rows } = await db.query<Decision>(
+    `SELECT decision, decided_by AS "decidedBy", comment FROM decisions WHERE task_id = $1 AND step_id = $2`,
+    [taskId, stepId],
+  );
+  return rows[0] ?? null;
+}
+
+/** LLD §4.6: park my task until someone decides, with no owner and no lease. false = not mine any more. */
+export async function parkForApproval(taskId: number, token: number, db: Pick<pg.Pool, "query"> = pool): Promise<boolean> {
+  const { rowCount } = await db.query(
+    `UPDATE tasks SET status = 'WAITING_APPROVAL', owner = NULL, lease_expires_at = NULL, updated_at = now()
+     WHERE task_id = $1 AND fencing_token = $2 AND lease_expires_at > now() AND status = 'RUNNING'`,
+    [taskId, token],
+  );
+  return rowCount === 1;
+}
