@@ -323,3 +323,10 @@ them as not done (extra rule, extra write per step). Visibility comes from logs/
   N min". This supersedes D-24's Chaos 3 rule: with only 429s injected nothing can give up
   any more, so the gate is now strict (every task DONE, no ERROR rows), and "retries
   happened" means a step made more calls than its saved attempts.
+- API bodies (PHX-043, 29 Nov 2026). LLD §8's `POST /tasks` body had no `input`, but every
+  task needs `input.sources`, so an API-created task would always have ended FAILED.
+  Decided: `input` is required and checked with the workflow's own zod schema (`Input`,
+  exported from `workflows.ts`: one source of truth), so a bad input is a 400 at once, not
+  a FAILED task later. zod runs in each handler (`safeParse` → 400 with
+  `z.prettifyError`), with no Fastify type-provider dependency. `maxSteps` defaults to
+  `DEFAULT_MAX_STEPS`, and `tokenBudget` to none.

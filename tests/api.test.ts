@@ -1,0 +1,42 @@
+import type pg from "pg";
+import { afterAll, beforeAll, expect, it } from "vitest";
+import { buildApi } from "../src/api.js";
+import { createTestDb } from "../testing/test-db.js";
+
+let db: pg.Pool;
+let drop: () => Promise<void>;
+let api: ReturnType<typeof buildApi>;
+const sources = { sources: ["text A", "text B"] };
+const post = (payload: object) => api.inject({ method: "POST", url: "/tasks", payload });
+const row = async (id: number) => (await db.query("SELECT status, input, max_steps, token_budget FROM tasks WHERE task_id = $1", [id])).rows[0];
+
+beforeAll(async () => {
+  ({ pool: db, drop } = await createTestDb("api"));
+  api = buildApi(db);
+});
+afterAll(() => Promise.all([api.close(), drop()]));
+
+it("POST /tasks: 201 { taskId }, a PENDING task with its input and the default limits", async () => {
+  const res = await post({ goal: "How do schools price lunch?", input: sources });
+  expect(res.statusCode).toBe(201);
+  expect(await row(res.json().taskId)).toEqual({ status: "PENDING", input: sources, max_steps: 200, token_budget: null });
+});
+
+it("POST /tasks stores maxSteps and tokenBudget", async () => {
+  const res = await post({ goal: "g", input: sources, maxSteps: 10, tokenBudget: 5_000 });
+  expect(await row(res.json().taskId)).toMatchObject({ max_steps: 10, token_budget: 5_000 });
+});
+
+it.each([
+  ["no goal", { input: sources }, /goal/],
+  ["no input", { goal: "g" }, /input/],
+  ["input the workflow can't run (no sources)", { goal: "g", input: { sources: [] } }, /sources/],
+  ["a bad email", { goal: "g", input: { ...sources, email: { to: "nope", guarantee: "AT_LEAST_ONCE" } } }, /email/],
+  ["maxSteps 0", { goal: "g", input: sources, maxSteps: 0 }, /maxSteps/],
+])("POST /tasks with %s: 400 naming the field, and no task is created", async (_, body, field) => {
+  const before = (await db.query("SELECT count(*)::int AS n FROM tasks")).rows[0].n;
+  const res = await post(body);
+  expect(res.statusCode).toBe(400);
+  expect(res.json().error).toMatch(field);
+  expect((await db.query("SELECT count(*)::int AS n FROM tasks")).rows[0].n).toBe(before);
+});
