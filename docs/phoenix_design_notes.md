@@ -346,3 +346,20 @@ them as not done (extra rule, extra write per step). Visibility comes from logs/
   no event (`max(step_id) + 1`), and the guarded UPDATE checks that in the same statement:
   a wrong step is a 409. No new column. Reject also writes `failure_reason`, so
   `GET /tasks/:id` says who rejected it and why.
+- L5 spike (PHX-048, 29 Nov 2026): code changes with tasks in flight, and observability.
+  The problem: replay assigns step ids in call order, so a deploy that adds a step 4 makes
+  every task saved past step 3 hit `NonDeterminism` and retry forever. Tasks waiting days
+  for approval can't be drained first. Decided:
+  1. **Pin `workflow_version` per task** (migration 003, set at creation), with every live
+     version's workflow kept side by side in code. Any change that moves steps or changes
+     their args is a new version; a version is deleted only when no unfinished task uses it.
+     Rejected: Temporal-style patch markers (branches pile up in the code), and draining
+     (impossible with day-long approvals).
+  2. **Workers claim only versions they have** (`workflow_version = ANY($mine)` in the claim),
+     so a rolling deploy never hands a v2 task to an old pod. Rejected: stop-the-world deploys.
+  3. **Observability:** pino JSON logs with taskId, stepId, fencingToken and workerId on every
+     line (a takeover = same taskId, higher token), plus two alert queries (RUNNING with no new
+     event for N min; PENDING outbox older than N min). OpenTelemetry deferred.
+  Consequence (stated, not asked): `NonDeterminism` now means an existing version was edited,
+  a bug. It stays on D-34's retry path, so a rollback heals the task. New tickets: PHX-069
+  (version pinning), PHX-070 (JSON logs), PHX-071 (stuck queries), PHX-072 (Chaos L5).

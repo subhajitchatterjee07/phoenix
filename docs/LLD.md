@@ -562,6 +562,32 @@ Every value is an environment variable of the same name, validated at boot by `s
 ## 11. Open (to design later)
 - ~~H5~~: decided 22 Nov 2026, a shared cool-down (§4.3). A token bucket (a hard requests-per-minute
   cap) is the next step if real provider limits need it; a global daily cost cap likewise.
-- L5: `workflow_version` pinned on `tasks` at creation; workers run the matching code version.
-- L5: structured logs with `taskId`, `stepId`, `fencingToken`; traces across takeovers;
-  alerts for RUNNING tasks without progress and PENDING outbox rows older than N minutes.
+- ~~L5~~: decided 29 Nov 2026 (PHX-048), see §12.
+
+## 12. Code changes with tasks in flight, and observability (L5, decided 29 Nov 2026)
+
+**The problem.** Replay assigns step ids in call order. Deploy a workflow with a new step 4 and
+a task saved up to step 6 replays the NEW step 4 against the OLD saved one: `input_hash`
+differs → `NonDeterminism` → retried forever (B-40). Tasks parked for approval for days can't be
+drained first.
+
+**Version pinning.** `tasks.workflow_version INT NOT NULL DEFAULT 1` (migration 003), set at
+creation to the code's `CURRENT_WORKFLOW_VERSION`. The code keeps every live version side by
+side, `WORKFLOWS = { 1: runTaskV1, 2: runTaskV2 }`, and a task always replays the code it
+started with. Rules:
+- A change that adds, removes or reorders steps, or changes a step's args, is a NEW version.
+  Editing an existing version is a bug; replay reports it as `NonDeterminism`, which stays on
+  the retry path (D-34) so rolling the deploy back heals the task.
+- A version is deleted only when `SELECT count(*) FROM tasks WHERE workflow_version = $v AND
+  status NOT IN ('DONE','FAILED')` is 0.
+
+**Rolling deploys.** Each worker claims only the versions it has (§5.2 gets one more condition,
+still one atomic statement): `AND workflow_version = ANY($myVersions)`. An old pod never sees a
+v2 task; once every pod is new, every version is claimable.
+
+**Observability.** JSON logs through pino (already inside Fastify), every line carrying
+`taskId`, `stepId`, `fencingToken`, `workerId`. A takeover shows as the same `taskId` with a
+higher `fencingToken`: that is the trace across takeovers. Two alert queries:
+- stuck task: `status = 'RUNNING'` and no new `events` row for `STUCK_TASK_MINUTES`;
+- stuck delivery: outbox `PENDING` with `created_at` older than `STUCK_OUTBOX_MINUTES`.
+OpenTelemetry tracing is deferred until there is more than one host.
