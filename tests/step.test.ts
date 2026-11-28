@@ -73,7 +73,11 @@ it("tells fn its step id and the abort signal", async () => {
 });
 
 it("two workers racing on one step: the slower save is Fenced, the faster one's result is kept", async () => {
-  const slow = async () => { await new Promise((r) => setTimeout(r, 30)); return { value: "mine" }; };
+  // A barrier, not a timer (B-54): both must be past the replay lookup before either saves.
+  let started = 0;
+  let bothStarted = () => {};
+  const gate = new Promise<void>((r) => (bothStarted = r));
+  const slow = async () => { if (++started === 2) bothStarted(); await gate; return { value: "mine" }; };
   const outcomes = await Promise.allSettled([step({ ...ctx(), nextStepId: 21 }, "t", {}, slow), step({ ...ctx(), nextStepId: 21 }, "t", {}, slow)]);
   expect(outcomes.map((o) => o.status).sort()).toEqual(["fulfilled", "rejected"]);
   expect(outcomes.find((o) => o.status === "rejected")).toMatchObject({ reason: expect.any(Fenced) });
