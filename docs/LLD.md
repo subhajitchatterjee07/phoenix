@@ -495,7 +495,7 @@ while (true) {
 
 | Method | Path | Does |
 |---|---|---|
-| POST | `/tasks` | body `{ goal, maxSteps?, tokenBudget? }` → insert PENDING → `201 { taskId }` |
+| POST | `/tasks` | body `{ goal, input, maxSteps?, tokenBudget? }` (`input` checked with the workflow's own schema, D-39) → insert PENDING → `201 { taskId }`; a bad body → `400 { error }` naming the field |
 | GET | `/tasks/:id` | status, failureReason, tokensUsed |
 | GET | `/tasks/:id/steps` | events rows (results, errors) |
 | GET | `/tasks/:id/outbox` | delivery status of side effects |

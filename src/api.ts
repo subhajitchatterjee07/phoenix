@@ -1,7 +1,42 @@
-import Fastify from "fastify";
+import { pathToFileURL } from "node:url";
+import Fastify, { type FastifyReply } from "fastify";
+import type pg from "pg";
+import { z } from "zod";
 import "./config.js"; // validates the environment before anything starts
+import { pool } from "./db.js";
+import { createTask } from "./queries.js";
+import { Input } from "./workflows.js";
 
-// Stub (PHX-010): listens on 8000 with no routes; the real API arrives in PHX-043.
-const app = Fastify();
-await app.listen({ host: "0.0.0.0", port: 8000 });
-console.log("api listening on 8000 (stub: no routes yet)");
+// LLD §8. The API writes only `tasks` (and later `decisions`), never `events` or `outbox`.
+const NewTaskBody = z.object({
+  goal: z.string().min(1),
+  input: Input, // the workflow's own schema: a bad input is a 400 now, not a FAILED task later
+  maxSteps: z.number().int().positive().optional(),
+  tokenBudget: z.number().int().positive().optional(),
+});
+
+/** zod in each handler (D-39): the parsed value, or a 400 already sent. */
+function parse<T>(schema: z.ZodType<T>, value: unknown, reply: FastifyReply): T | undefined {
+  const result = schema.safeParse(value);
+  if (result.success) return result.data;
+  void reply.code(400).send({ error: z.prettifyError(result.error) });
+  return undefined;
+}
+
+export function buildApi(db: Pick<pg.Pool, "query"> = pool) {
+  const app = Fastify();
+
+  app.post("/tasks", async (req, reply) => {
+    const body = parse(NewTaskBody, req.body, reply);
+    if (!body) return reply;
+    return reply.code(201).send({ taskId: await createTask(body, db) });
+  });
+
+  return app;
+}
+
+// Entry: node dist/src/api.js
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  await buildApi().listen({ host: "0.0.0.0", port: 8000 });
+  console.log("api listening on 8000");
+}

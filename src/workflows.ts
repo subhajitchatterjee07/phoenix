@@ -8,7 +8,7 @@ type Llm = { chat(messages: ChatMessage[], call: LlmCall): Promise<LlmReply> };
 // Phase 1: "fetch" reads the texts from the task's input. Real web fetch is phase 7.
 // `email` stands in for a planned send_email step until the planner exists (D-27).
 const LLM = { provider: "llm" }; // every LLM step shares the provider's cool-down (H5)
-const Input = z.object({
+export const Input = z.object({
   sources: z.array(z.string().min(1)).min(1),
   email: z.object({ to: z.email(), guarantee: z.enum(["AT_LEAST_ONCE", "AT_MOST_ONCE"]) }).optional(),
 });
