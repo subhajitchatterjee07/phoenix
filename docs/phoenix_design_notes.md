@@ -385,3 +385,9 @@ them as not done (extra rule, extra write per step). Visibility comes from logs/
   alarm) and `STUCK_OUTBOX_MINUTES` = 10 (8 attempts with a 30 s backoff cap end in about
   4 min). "Progress" is `tasks.updated_at`, which every guarded save and the claim set and a
   renew doesn't; a test pins that, since the query depends on it.
+- Chaos L5 (PHX-072, 29 Nov 2026). No real v2 exists until the planner, so the rolling deploy
+  is staged in-process (your call): two simulated pods with different `WORKFLOWS` maps, a
+  real database and the fake LLM, and a test-only v2 that adds a `now` step at the start, so
+  every step id moves. The only product change is a seam: `workOnce(db, run, versions)`
+  (default: its own `WORKFLOWS` keys). A control replays the v1 task with v2's code and gets
+  `NonDeterminism`: the board's L5 question, shown rather than described.

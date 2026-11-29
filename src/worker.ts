@@ -33,8 +33,12 @@ async function finish(db: Db, task: ClaimedTask, set: string, params: unknown[] 
  * DONE; FAILED on the workflow's verdict (TaskFailed); dropped on Fenced; paused on Suspend;
  * anything else is LEFT: the lease expires and another worker retries within LEASE_SECONDS.
  */
-export async function workOnce(db: Db, run: (ctx: StepContext, task: ClaimedTask) => Promise<string> = runPinned) {
-  const task = await claim(WORKER_ID, db, VERSIONS);
+export async function workOnce(
+  db: Db,
+  run: (ctx: StepContext, task: ClaimedTask) => Promise<string> = runPinned,
+  versions: readonly number[] = VERSIONS, // tests stage a rolling deploy with two "pods"
+) {
+  const task = await claim(WORKER_ID, db, versions);
   if (!task) return null;
 
   const controller = new AbortController(); // aborted by the heartbeat when the task is no longer mine
