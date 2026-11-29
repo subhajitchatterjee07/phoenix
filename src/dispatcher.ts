@@ -4,11 +4,13 @@ import type pg from "pg";
 import { config } from "./config.js";
 import { pool, withTransaction } from "./db.js";
 import { failpoint } from "./failpoint.js";
+import { log } from "./log.js";
 import { backoffMs, PermanentError, TransientError } from "./step.js";
 import { email } from "./tools/email.js";
 
 type Provider = Pick<typeof email, "send">;
-type Row = { idemKey: string; recipient: string; payload: object; attempts: number; guarantee: string };
+type Row = { idemKey: string; taskId: number; stepId: number; recipient: string; payload: object; attempts: number; guarantee: string };
+const rowLog = (r: Row) => log.child({ taskId: r.taskId, stepId: r.stepId, idemKey: r.idemKey });
 const IDLE_MS = 2_000; // LLD §7
 
 /**
@@ -21,7 +23,7 @@ export async function dispatchOnce(db: pg.Pool = pool, provider: Provider = emai
   let atMostOnce = undefined as Row | undefined; // sent after the COMMIT, below
   const key = await withTransaction(async (client) => {
     const { rows } = await client.query<Row>(
-      `SELECT idem_key AS "idemKey", recipient, payload, attempts, guarantee FROM outbox
+      `SELECT idem_key AS "idemKey", task_id AS "taskId", step_id AS "stepId", recipient, payload, attempts, guarantee FROM outbox
        WHERE status = 'PENDING' AND next_attempt_at <= now()
        ORDER BY created_at LIMIT 1 FOR UPDATE SKIP LOCKED`,
     );
@@ -35,12 +37,12 @@ export async function dispatchOnce(db: pg.Pool = pool, provider: Provider = emai
     try {
       await provider.send(row.recipient, row.payload, { idempotencyKey: row.idemKey });
     } catch (err) {
-      await recordFailure(client, row.idemKey, row.attempts + 1, err);
+      await recordFailure(client, row, row.attempts + 1, err);
       return row.idemKey;
     }
     failpoint("after_send_before_sent"); // Chaos 4: delivered, but the row still says PENDING
     await client.query("UPDATE outbox SET status = 'SENT', sent_at = now(), attempts = attempts + 1 WHERE idem_key = $1", [row.idemKey]);
-    console.log(`outbox ${row.idemKey.slice(0, 12)}… SENT`);
+    rowLog(row).info(`outbox ${row.idemKey.slice(0, 12)}… SENT`);
     return row.idemKey;
   }, db);
   if (atMostOnce) await sendAtMostOnce(db, provider, atMostOnce);
@@ -55,10 +57,10 @@ export async function dispatchOnce(db: pg.Pool = pool, provider: Provider = emai
 async function sendAtMostOnce(db: pg.Pool, provider: Provider, row: Row) {
   try {
     await provider.send(row.recipient, row.payload, { idempotencyKey: row.idemKey });
-    console.log(`outbox ${row.idemKey.slice(0, 12)}… SENT (at most once)`);
+    rowLog(row).info(`outbox ${row.idemKey.slice(0, 12)}… SENT (at most once)`);
   } catch (err) {
     await db.query("UPDATE outbox SET status = 'FAILED', last_error = $2 WHERE idem_key = $1", [row.idemKey, String(err)]);
-    console.error(`ALERT outbox ${row.idemKey.slice(0, 12)}… AT_MOST_ONCE send failed, not retried: ${String(err)}`);
+    rowLog(row).error(`ALERT outbox ${row.idemKey.slice(0, 12)}… AT_MOST_ONCE send failed, not retried: ${String(err)}`);
   }
 }
 
@@ -67,11 +69,12 @@ async function sendAtMostOnce(db: pg.Pool, provider: Provider, row: Row) {
  * (alert). Anything else, even an unclassified error (D-29), backs off like a step retry and
  * leaves the row PENDING, so rows behind it are sent meanwhile.
  */
-async function recordFailure(client: pg.PoolClient, idemKey: string, attempts: number, err: unknown) {
+async function recordFailure(client: pg.PoolClient, row: Row, attempts: number, err: unknown) {
+  const { idemKey } = row;
   const error = String(err);
   if (err instanceof PermanentError || attempts >= config.OUTBOX_MAX_ATTEMPTS) {
     await client.query("UPDATE outbox SET status = 'FAILED', attempts = $2, last_error = $3 WHERE idem_key = $1", [idemKey, attempts, error]);
-    console.error(`ALERT outbox ${idemKey.slice(0, 12)}… FAILED after ${attempts} attempt(s): ${error}`);
+    rowLog(row).error(`ALERT outbox ${idemKey.slice(0, 12)}… FAILED after ${attempts} attempt(s): ${error}`);
     return;
   }
   const waitMs = backoffMs(attempts, err instanceof TransientError ? err.retryAfterMs : undefined);
@@ -79,17 +82,17 @@ async function recordFailure(client: pg.PoolClient, idemKey: string, attempts: n
     "UPDATE outbox SET attempts = $2, last_error = $3, next_attempt_at = now() + $4 * interval '1 millisecond' WHERE idem_key = $1",
     [idemKey, attempts, error, waitMs],
   );
-  console.error(`outbox ${idemKey.slice(0, 12)}… attempt ${attempts} failed, retry in ${Math.round(waitMs)} ms: ${error}`);
+  rowLog(row).warn(`outbox ${idemKey.slice(0, 12)}… attempt ${attempts} failed, retry in ${Math.round(waitMs)} ms: ${error}`);
 }
 
 // Entry: node dist/src/dispatcher.js. Never reads or writes `tasks` (LLD §7).
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  console.log("dispatcher started");
+  log.info("dispatcher started");
   for (;;) {
     try {
       if ((await dispatchOnce()) === null) await sleep(IDLE_MS);
     } catch (err) {
-      console.error(`dispatch failed, row left PENDING: ${String(err)}`); // e.g. the database is down
+      log.error(`dispatch failed, row left PENDING: ${String(err)}`); // e.g. the database is down
       await sleep(IDLE_MS);
     }
   }
