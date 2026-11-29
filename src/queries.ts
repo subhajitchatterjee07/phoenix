@@ -235,3 +235,28 @@ export async function decide(taskId: number, stepId: number, d: Decision, db: pg
     return rows[0].status;
   }, db);
 }
+
+/**
+ * L5 (LLD §12): RUNNING tasks with no progress for `minutes`. Progress = tasks.updated_at: every
+ * guarded save sets it (saveEvent), and so does the claim; a renew deliberately does not.
+ */
+export async function stuckTasks(minutes: number, db: Pick<pg.Pool, "query"> = pool) {
+  const { rows } = await db.query(
+    `SELECT task_id AS "taskId", owner, fencing_token AS "fencingToken",
+            floor(extract(epoch FROM now() - updated_at) / 60)::int AS "minutesSinceProgress"
+     FROM tasks WHERE status = 'RUNNING' AND updated_at < now() - $1 * interval '1 minute' ORDER BY task_id`,
+    [minutes],
+  );
+  return rows;
+}
+
+/** L5 (LLD §12): side effects still PENDING `minutes` after they were queued. */
+export async function stuckDeliveries(minutes: number, db: Pick<pg.Pool, "query"> = pool) {
+  const { rows } = await db.query(
+    `SELECT task_id AS "taskId", step_id AS "stepId", kind, recipient, attempts, last_error AS "lastError",
+            floor(extract(epoch FROM now() - created_at) / 60)::int AS "minutesPending"
+     FROM outbox WHERE status = 'PENDING' AND created_at < now() - $1 * interval '1 minute' ORDER BY task_id, step_id`,
+    [minutes],
+  );
+  return rows;
+}

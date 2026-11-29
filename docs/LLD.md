@@ -533,6 +533,7 @@ Every value is an environment variable of the same name, validated at boot by `s
 | `BACKOFF_BASE_MS` / `BACKOFF_CAP_MS` | 1000 / 30000 |
 | `OUTBOX_MAX_ATTEMPTS` | 8 |
 | `OVERLOAD_MAX_WAIT_MS` | 900000 (15 min): how long one step may wait on 429s before giving up (H5) |
+| `STUCK_TASK_MINUTES` / `STUCK_OUTBOX_MINUTES` | 20 / 10: thresholds for `GET /alerts` (§12) |
 | `DEFAULT_MAX_STEPS` | 200 |
 | `INLINE_RESULT_MAX_BYTES` | 65536 |
 | `LLM_TIMEOUT_MS` | 60000 |
@@ -594,3 +595,9 @@ higher `fencingToken`: that is the trace across takeovers. Two alert queries:
 - stuck task: `status = 'RUNNING'` and no new `events` row for `STUCK_TASK_MINUTES`;
 - stuck delivery: outbox `PENDING` with `created_at` older than `STUCK_OUTBOX_MINUTES`.
 OpenTelemetry tracing is deferred until there is more than one host.
+
+As built (PHX-071, D-43): `GET /alerts` → `{ stuckTasks, stuckDeliveries }` (two empty lists = healthy),
+for a monitor to poll. "Progress" = `tasks.updated_at` (every guarded save and the claim set it;
+a renew does not). `STUCK_TASK_MINUTES` = 20 (above the 15 min `OVERLOAD_MAX_WAIT_MS`, so waiting
+out a provider outage isn't an alarm); `STUCK_OUTBOX_MINUTES` = 10 (8 dispatcher attempts end in
+about 4 min). WAITING_APPROVAL is never "stuck": it may legitimately wait for days.

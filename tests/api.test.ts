@@ -122,3 +122,35 @@ it("the wrong step, or a task that isn't waiting: 409 and nothing changes; no ta
   expect((await act(999999, "approve")).statusCode).toBe(404);
   expect((await act(id, "approve", 2, {})).statusCode).toBe(400);
 });
+
+it("GET /alerts: RUNNING with no progress for 20 min and PENDING outbox older than 10 min; healthy rows ignored", async () => {
+  const at = (id: number, status: string, minutesAgo: number) =>
+    db.query(`UPDATE tasks SET status = $2, updated_at = now() - $3 * interval '1 minute' WHERE task_id = $1`, [id, status, minutesAgo]);
+  const stuck = await seedRunningTask(db, "stuck");
+  const busy = await seedRunningTask(db, "waiting out a 15 min outage");
+  const parked = await seedRunningTask(db, "waiting days for approval");
+  await at(stuck, "RUNNING", 25);
+  await at(busy, "RUNNING", 15);
+  await at(parked, "WAITING_APPROVAL", 3_000);
+  const queue = (stepId: number, minutesAgo: number, status = "PENDING") =>
+    db.query(`INSERT INTO outbox (idem_key, task_id, step_id, kind, guarantee, recipient, payload, status, created_at)
+      VALUES (md5(random()::text), $1, $2, 'email', 'AT_LEAST_ONCE', 'a@example.com', '{}', $3, now() - $4 * interval '1 minute')`,
+      [stuck, stepId, status, minutesAgo]);
+  await queue(1, 15);
+  await queue(2, 5);
+  await queue(3, 60, "SENT");
+
+  const { stuckTasks, stuckDeliveries } = (await api.inject({ url: "/alerts" })).json();
+  const mine = [stuck, busy, parked];
+  expect(stuckTasks.filter((t: { taskId: number }) => mine.includes(t.taskId))).toMatchObject([{ taskId: stuck, minutesSinceProgress: 25 }]);
+  expect(stuckDeliveries.filter((d: { taskId: number }) => d.taskId === stuck)).toMatchObject([{ stepId: 1, minutesPending: 15 }]);
+});
+
+it("GET /alerts: a saved step is progress (saveEvent sets updated_at), so the task stops being stuck", async () => {
+  const id = await seedRunningTask(db, "slow but alive");
+  await db.query("UPDATE tasks SET updated_at = now() - interval '25 minutes' WHERE task_id = $1", [id]);
+  const stuckIds = async () => (await api.inject({ url: "/alerts" })).json().stuckTasks.map((t: { taskId: number }) => t.taskId);
+  expect(await stuckIds()).toContain(id);
+  await saveEvent({ taskId: id, stepId: 1, stepType: "t", inputHash: "h", status: "OK", result: "r", error: null, attempts: 1, tokens: 0, fencingToken: 0 }, db);
+  expect(await stuckIds()).not.toContain(id);
+});

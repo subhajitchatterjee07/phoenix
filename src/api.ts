@@ -2,10 +2,10 @@ import { pathToFileURL } from "node:url";
 import Fastify, { type FastifyReply } from "fastify";
 import type pg from "pg";
 import { z } from "zod";
-import "./config.js"; // validates the environment before anything starts
+import { config } from "./config.js"; // validates the environment before anything starts
 import { pool } from "./db.js";
 import { log } from "./log.js";
-import { createTask, decide, getTask, listOutbox, listSteps } from "./queries.js";
+import { createTask, decide, getTask, listOutbox, listSteps, stuckDeliveries, stuckTasks } from "./queries.js";
 import { CURRENT_WORKFLOW_VERSION, Input } from "./workflows.js";
 
 // LLD §8. The API writes only `tasks` (and later `decisions`), never `events` or `outbox`.
@@ -64,6 +64,12 @@ export function buildApi(db: pg.Pool = pool) {
       return { taskId: id, status };
     });
   }
+
+  // L5 alerts (LLD §12): a monitor polls this; two empty lists = healthy.
+  app.get("/alerts", async () => ({
+    stuckTasks: await stuckTasks(config.STUCK_TASK_MINUTES, db),
+    stuckDeliveries: await stuckDeliveries(config.STUCK_OUTBOX_MINUTES, db),
+  }));
 
   return app;
 }
