@@ -378,3 +378,10 @@ them as not done (extra rule, extra write per step). Visibility comes from logs/
   exactly the lines just before the crash. Two exceptions: the failpoint line stays on
   `console.error` (synchronous to a pipe, printed right before SIGKILL), and `migrate`
   (one-shot) prints plain text. Message wording is unchanged, so the chaos greps still match.
+- Stuck alerts (PHX-071, 29 Nov 2026). The L5 decision named two queries but not where they
+  run or what N is. Decided: `GET /alerts` on the API, for a monitor to poll (pull-based, no
+  new process; the dispatcher must never read `tasks`). Thresholds `STUCK_TASK_MINUTES` = 20
+  (above H5's 15 min overload wait, so a step waiting out a provider outage isn't a false
+  alarm) and `STUCK_OUTBOX_MINUTES` = 10 (8 attempts with a 30 s backoff cap end in about
+  4 min). "Progress" is `tasks.updated_at`, which every guarded save and the claim set and a
+  renew doesn't; a test pins that, since the query depends on it.
