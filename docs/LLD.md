@@ -434,6 +434,13 @@ const PlanItem = z.object({ type: z.enum(Object.keys(REGISTRY) as [string, ...st
                             args: z.unknown() });
 const Plan = z.array(PlanItem).max(200);
 ```
+**As built (PHX-049, D-45), this table is superseded on two points.** (1) Args are checked
+**after** references resolve (PLAN_FORMAT.md), so schemas describe the values a step receives:
+`llm_summarize { text, focus }`, `write_report { from: string[] }`, `request_approval { report }`,
+`send_email { to, brief, guarantee }`, not step-number refs like `textRef: number` / `fromSteps`.
+(2) `src/registry.ts` holds only types that can run today; `web_search`, `fetch_page`,
+`calculate`, `analyze_data` and `mcp_tool` join with the phase that implements them (7, 7b).
+The v1 workflow keeps its own step args (it is pinned, §12); the registry is for the planner's v2.
 
 ### 6.2 Workflow (plan templates, loops and references: see `PLAN_FORMAT.md`)
 ```ts
