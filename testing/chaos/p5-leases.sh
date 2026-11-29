@@ -23,7 +23,7 @@ token_above() { [ "$(sql "SELECT fencing_token FROM tasks WHERE task_id = $1")" 
 is_done() { [ "$(sql "SELECT status FROM tasks WHERE task_id = $1")" = DONE ]; }
 start_task() {
   local input; input=$(node -e 'console.log(JSON.stringify({ sources: Array.from({ length: +process.argv[1] }, (_, i) => `source ${i}`) }))' "$SOURCES")
-  sql "INSERT INTO tasks (goal, input) VALUES ('$1', '$input') RETURNING task_id" | head -1
+  sql "INSERT INTO tasks (goal, input) VALUES ('$1', '$input') RETURNING task_id" | sed -n 1p
 }
 check_finished() { # $1 = task: DONE, all steps saved, at most 1 extra LLM call
   wait_for 120 "task $1 DONE" is_done "$1"
