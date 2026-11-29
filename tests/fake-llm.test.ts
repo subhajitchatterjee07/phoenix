@@ -1,6 +1,6 @@
 import OpenAI from "openai";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { buildFakeLlm, type Faults } from "../testing/fake-llm.js";
+import { buildFakeLlm, DEFAULT_PLAN, PLANNER_MARKER, type Faults } from "../testing/fake-llm.js";
 
 // Talks to the fake through the official `openai` client, exactly as Phoenix will talk
 // to OpenRouter. If this passes, swapping to a real model is a config change.
@@ -89,4 +89,16 @@ describe("fault knobs", () => {
     expect((await app.inject({ url: "/faults" })).json()).toMatchObject({ rate429: 1, rate5xx: 0 });
     await app.close();
   });
+});
+
+it("answers a planner prompt with a plan (JSON), changeable with POST /plan; /reset restores the default", async () => {
+  const planner = [{ role: "system" as const, content: `${PLANNER_MARKER}\nplan this` }, { role: "user" as const, content: "goal" }];
+  const ask = async () => JSON.parse((await llm.chat.completions.create({ model: "m", messages: planner })).choices[0]!.message.content!);
+  expect(await ask()).toEqual(DEFAULT_PLAN);
+  const other = [{ id: "report", type: "write_report", args: { from: ["x"] } }];
+  await app.inject({ method: "POST", url: "/plan", payload: other });
+  expect(await ask()).toEqual(other);
+  await app.inject({ method: "POST", url: "/reset" });
+  expect(await ask()).toEqual(DEFAULT_PLAN);
+  expect((await llm.chat.completions.create({ model: "m", messages })).choices[0]?.message.content).toMatch(/^fake answer /);
 });

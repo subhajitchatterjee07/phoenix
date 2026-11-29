@@ -399,3 +399,13 @@ them as not done (extra rule, extra write per step). Visibility comes from logs/
   only the 4 types that can run today (llm_summarize, write_report, request_approval,
   send_email); the others join with their phase, so the planner can never propose a step
   with no implementation. v1's own step args stay as they are (pinned).
+- Planner step (PHX-050, 29 Nov 2026). Two gaps. (1) The fake LLM answered everything with
+  `fake answer <hash>`, which isn't a plan. Decided: the fake recognises `make_plan` by a
+  fixed marker at the start of the system prompt and answers with a plan (default: forEach
+  `$input.sources` → `llm_summarize`; then `write_report`). `POST /plan` replaces it, for
+  Chaos 7; `/reset` restores it. There's no plan bypass in the product. The marker string
+  is written in both places (product code must not import test code), and a test keeps
+  them equal. (2) A planner reply that isn't valid JSON is a `TransientError`: model output
+  varies, so asking again usually fixes it, up to the 5 attempts, then ERROR → the task
+  FAILS with the reason. Workflow v2 isn't registered in `WORKFLOWS` until the interpreter
+  exists (PHX-052/053). 050a = the fake's planner mode, 050b = `makePlan`.
