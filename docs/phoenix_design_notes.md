@@ -391,3 +391,11 @@ them as not done (extra rule, extra write per step). Visibility comes from logs/
   every step id moves. The only product change is a seam: `workOnce(db, run, versions)`
   (default: its own `WORKFLOWS` keys). A control replays the v1 task with v2's code and gets
   `NonDeterminism`: the board's L5 question, shown rather than described.
+- Step registry (PHX-049, 29 Nov 2026). LLD §6.1 and PLAN_FORMAT.md disagreed: the LLD's args
+  pointed at earlier steps by number (`textRef: number`, `fromSteps`), while PLAN_FORMAT
+  resolves `$page` / `$fees[*]` into values first and validates "after resolution". Decided:
+  resolved values, so each schema checks exactly what the step receives (and what
+  `input_hash` fingerprints), and no step needs database access to read other steps. Scope:
+  only the 4 types that can run today (llm_summarize, write_report, request_approval,
+  send_email); the others join with their phase, so the planner can never propose a step
+  with no implementation. v1's own step args stay as they are (pinned).
