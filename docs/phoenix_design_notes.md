@@ -454,3 +454,12 @@ them as not done (extra rule, extra write per step). Visibility comes from logs/
   (negative "time lost", cold starts), so each mode gets a discarded warm-up run, each
   point is the median of 3, and a time inside the no-crash runs' own spread shows as
   "≈ 0". The fake LLM gained `GET /tokens` for exact token counts.
+- fetch_page (PHX-076, 1 Dec 2026). The first step that reaches the web, with a URL chosen by
+  an LLM-written plan, which makes it an SSRF risk (the metadata service, Postgres, internal
+  APIs). Decided (your call): an allowlist, `WEB_ALLOWED_HOSTS` (host:port pairs; the default
+  is just the fake web server), http(s) only, and redirects never followed, so an allowed host
+  can't bounce a fetch elsewhere. "Any public host, block private IPs" is a known gap for later
+  (DNS rebinding and redirects make it subtle). The fake web server (port 9003) generates a
+  stable page from any path, lets you set pages, and has 404 / redirect / fault knobs. Page
+  text is tags stripped and capped at 20,000 characters (under the 64 KB limit). A failed
+  fetch degrades like a summary (D-48 extended): one dead link shouldn't fail the task.

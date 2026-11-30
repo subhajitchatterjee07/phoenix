@@ -2,9 +2,10 @@ import type { z } from "zod";
 import { REGISTRY, type StepType } from "./registry.js";
 import { requestApproval, step, TaskFailed, type StepContext, type StepMeta, type StepResult } from "./step.js";
 import type { ChatMessage, LlmCall, LlmReply } from "./tools/llm.js";
+import { web as defaultWeb } from "./tools/web.js";
 
 export type Llm = { chat(messages: ChatMessage[], call: LlmCall): Promise<LlmReply> };
-export type Deps = { llm: Llm; goal: string };
+export type Deps = { llm: Llm; goal: string; web?: Pick<typeof defaultWeb, "fetchPage"> };
 type Args<T extends StepType> = z.infer<(typeof REGISTRY)[T]["args"]>;
 
 const LLM = { provider: "llm" }; // every LLM step shares the provider's cool-down (H5)
@@ -14,6 +15,8 @@ const ask = (llm: Llm, ctx: StepContext, meta: StepMeta, system: string, user: s
 
 /** How each registry type runs, as a step (LLD §6.1). Workflow v2's interpreter calls these. */
 export const RUNNERS: { [T in StepType]: (ctx: StepContext, args: Args<T>, deps: Deps) => Promise<StepResult<unknown>> } = {
+  fetch_page: (ctx, args, { web = defaultWeb }) =>
+    step(ctx, "fetch_page", args, async (a, m) => ({ value: await web.fetchPage(a.url, m.signal) })),
   llm_summarize: (ctx, args, { llm }) =>
     step(ctx, "llm_summarize", args, (a, m) => ask(llm, ctx, m, `Summarise the text in two sentences. Focus on: ${a.focus}`, a.text), LLM),
   write_report: (ctx, args, { llm, goal }) =>
