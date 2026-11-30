@@ -31,8 +31,18 @@ POST /tasks
 | `$search.topUrl` | field of this loop iteration's `search` step result |
 | `$fees[*]` | all `fees` results across iterations |
 
-zod validates: known step types, args shape per type (after resolution), `forEach` points at a
-list, references point at ids defined earlier, total expanded steps ≤ `max_steps`.
+`validatePlan` (src/plan.ts, PHX-051, D-47) checks, before any step runs: known step types, arg
+names and literal values, `forEach` points at a list in the input, total expanded steps ≤
+`max_steps`, and references:
+
+| Reference | Valid when |
+|---|---|
+| `$input.x` | `x` is a key of the task input |
+| `$id`, `$id.field` | `id` is an earlier step in this scope or an enclosing one (never itself) |
+| `$id[*]` | `id` was defined inside a loop that has already finished |
+| `{{name}}`, `{{name.field}}` | `name` is an enclosing loop's `as` |
+
+Arg values that hold references are checked against the schema when the interpreter resolves them.
 
 ## Runner
 ```ts
