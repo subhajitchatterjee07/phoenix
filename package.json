@@ -32,7 +32,7 @@
     "chaos:p5": "bash testing/chaos/p5-leases.sh",
     "chaos:p6": "bash testing/chaos/p6-approval.sh",
     "chaos:p7": "bash testing/chaos/p7-planner.sh",
-    "metrics": "tsx testing/metrics/recovery.ts"
+    "metrics": "tsx testing/metrics/recovery.ts && tsx testing/metrics/chart.ts"
   },
   "repository": {
     "type": "git",

@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="390" viewBox="0 0 760 390" role="img"
+ aria-label="With Phoenix a crash costs 1 extra LLM call and 0 duplicate emails; with naive retry up to 34 extra calls and 16 duplicate emails.">
+<rect width="760" height="390" rx="8" fill="#191919"/>
+<text x="24" y="32" fill="#efefef" font-size="17" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-weight="600">What a crash costs: Phoenix vs naive retry</text>
+<text x="24" y="54" fill="#9c9c9c" font-size="12" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >Outreach agent: 20 companies, each summarised then emailed (42 steps); kill -9 partway through. Median of 3 runs.</text>
+<rect x="24" y="74" width="12" height="12" rx="3" fill="#338ced"/><text x="42" y="84" fill="#9c9c9c" font-size="12" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >Phoenix</text><rect x="144" y="74" width="12" height="12" rx="3" fill="#e76624"/><text x="162" y="84" fill="#9c9c9c" font-size="12" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >Naive retry</text>
+<text x="24" y="126" fill="#efefef" font-size="13" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-weight="600">Extra LLM calls (paid again)</text>
+<line x1="52" x2="354" y1="320" y2="320" stroke="#474747" stroke-width="1"/>
+<text x="46" y="324" fill="#9c9c9c" font-size="11" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" text-anchor="end">0</text>
+<line x1="52" x2="354" y1="235" y2="235" stroke="#303030" stroke-width="1"/>
+<text x="46" y="239" fill="#9c9c9c" font-size="11" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" text-anchor="end">20</text>
+<line x1="52" x2="354" y1="150" y2="150" stroke="#303030" stroke-width="1"/>
+<text x="46" y="154" fill="#9c9c9c" font-size="11" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" text-anchor="end">40</text>
+<path d="M89.33333333333334,320 V319.75 Q89.33333333333334,315.75 93.33333333333334,315.75 H107.33333333333334 Q111.33333333333334,315.75 111.33333333333334,319.75 V320 Z" fill="#338ced"/>
+<text x="100.33333333333334" y="309.75" fill="#efefef" font-size="12" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" text-anchor="middle" font-weight="600">1</text>
+<path d="M113.33333333333334,320 V268.75 Q113.33333333333334,264.75 117.33333333333334,264.75 H131.33333333333334 Q135.33333333333334,264.75 135.33333333333334,268.75 V320 Z" fill="#e76624"/>
+<text x="124.33333333333334" y="258.75" fill="#efefef" font-size="12" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" text-anchor="middle" font-weight="600">13</text>
+<text x="112.33333333333334" y="338" fill="#9c9c9c" font-size="11" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" text-anchor="middle">25%</text>
+<path d="M186,320 V319.75 Q186,315.75 190,315.75 H204 Q208,315.75 208,319.75 V320 Z" fill="#338ced"/>
+<text x="197" y="309.75" fill="#efefef" font-size="12" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" text-anchor="middle" font-weight="600">1</text>
+<path d="M210,320 V226.25 Q210,222.25 214,222.25 H228 Q232,222.25 232,226.25 V320 Z" fill="#e76624"/>
+<text x="221" y="216.25" fill="#efefef" font-size="12" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" text-anchor="middle" font-weight="600">23</text>
+<text x="209" y="338" fill="#9c9c9c" font-size="11" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" text-anchor="middle">50%</text>
+<path d="M282.6666666666667,320 V319.75 Q282.6666666666667,315.75 286.6666666666667,315.75 H300.6666666666667 Q304.6666666666667,315.75 304.6666666666667,319.75 V320 Z" fill="#338ced"/>
+<text x="293.6666666666667" y="309.75" fill="#efefef" font-size="12" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" text-anchor="middle" font-weight="600">1</text>
+<path d="M306.6666666666667,320 V179.5 Q306.6666666666667,175.5 310.6666666666667,175.5 H324.6666666666667 Q328.6666666666667,175.5 328.6666666666667,179.5 V320 Z" fill="#e76624"/>
+<text x="317.6666666666667" y="169.5" fill="#efefef" font-size="12" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" text-anchor="middle" font-weight="600">34</text>
+<text x="305.6666666666667" y="338" fill="#9c9c9c" font-size="11" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" text-anchor="middle">75%</text>
+<text x="209" y="356" fill="#9c9c9c" font-size="11" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" text-anchor="middle">crash at (share of the run done)</text>
+<text x="404" y="126" fill="#efefef" font-size="13" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-weight="600">Duplicate emails sent</text>
+<line x1="432" x2="734" y1="320" y2="320" stroke="#474747" stroke-width="1"/>
+<text x="426" y="324" fill="#9c9c9c" font-size="11" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" text-anchor="end">0</text>
+<line x1="432" x2="734" y1="235" y2="235" stroke="#303030" stroke-width="1"/>
+<text x="426" y="239" fill="#9c9c9c" font-size="11" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" text-anchor="end">10</text>
+<line x1="432" x2="734" y1="150" y2="150" stroke="#303030" stroke-width="1"/>
+<text x="426" y="154" fill="#9c9c9c" font-size="11" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" text-anchor="end">20</text>
+
+<text x="480.3333333333333" y="314" fill="#efefef" font-size="12" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" text-anchor="middle" font-weight="600">0</text>
+<path d="M493.3333333333333,320 V281.5 Q493.3333333333333,277.5 497.3333333333333,277.5 H511.33333333333326 Q515.3333333333333,277.5 515.3333333333333,281.5 V320 Z" fill="#e76624"/>
+<text x="504.3333333333333" y="271.5" fill="#efefef" font-size="12" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" text-anchor="middle" font-weight="600">5</text>
+<text x="492.3333333333333" y="338" fill="#9c9c9c" font-size="11" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" text-anchor="middle">25%</text>
+
+<text x="577" y="314" fill="#efefef" font-size="12" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" text-anchor="middle" font-weight="600">0</text>
+<path d="M590,320 V239 Q590,235 594,235 H608 Q612,235 612,239 V320 Z" fill="#e76624"/>
+<text x="601" y="229" fill="#efefef" font-size="12" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" text-anchor="middle" font-weight="600">10</text>
+<text x="589" y="338" fill="#9c9c9c" font-size="11" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" text-anchor="middle">50%</text>
+
+<text x="673.6666666666667" y="314" fill="#efefef" font-size="12" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" text-anchor="middle" font-weight="600">0</text>
+<path d="M686.6666666666667,320 V188 Q686.6666666666667,184 690.6666666666667,184 H704.6666666666667 Q708.6666666666667,184 708.6666666666667,188 V320 Z" fill="#e76624"/>
+<text x="697.6666666666667" y="178" fill="#efefef" font-size="12" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" text-anchor="middle" font-weight="600">16</text>
+<text x="685.6666666666667" y="338" fill="#9c9c9c" font-size="11" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" text-anchor="middle">75%</text>
+<text x="589" y="356" fill="#9c9c9c" font-size="11" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" text-anchor="middle">crash at (share of the run done)</text>
+</svg>
