@@ -1,0 +1,111 @@
+{
+  "generatedAt": "2026-11-30T19:39:41.105Z",
+  "steps": 42,
+  "emails": 20,
+  "results": [
+    {
+      "mode": "phoenix",
+      "killAt": 0,
+      "llmCalls": 42,
+      "tokens": 3105,
+      "emailsDelivered": 20,
+      "seconds": 9.04,
+      "secondsSpread": 2.3,
+      "extraLlmCalls": 0,
+      "extraTokens": 0,
+      "duplicateEmails": 0,
+      "secondsLost": 0
+    },
+    {
+      "mode": "phoenix",
+      "killAt": 0.25,
+      "llmCalls": 43,
+      "tokens": 3144,
+      "emailsDelivered": 20,
+      "seconds": 9.772,
+      "secondsSpread": 1.6,
+      "extraLlmCalls": 1,
+      "extraTokens": 39,
+      "duplicateEmails": 0,
+      "secondsLost": 0.7
+    },
+    {
+      "mode": "phoenix",
+      "killAt": 0.5,
+      "llmCalls": 43,
+      "tokens": 3144,
+      "emailsDelivered": 20,
+      "seconds": 10.237,
+      "secondsSpread": 3.8,
+      "extraLlmCalls": 1,
+      "extraTokens": 39,
+      "duplicateEmails": 0,
+      "secondsLost": 1.2
+    },
+    {
+      "mode": "phoenix",
+      "killAt": 0.75,
+      "llmCalls": 43,
+      "tokens": 3153,
+      "emailsDelivered": 20,
+      "seconds": 10.529,
+      "secondsSpread": 2,
+      "extraLlmCalls": 1,
+      "extraTokens": 48,
+      "duplicateEmails": 0,
+      "secondsLost": 1.5
+    },
+    {
+      "mode": "naive",
+      "killAt": 0,
+      "llmCalls": 42,
+      "tokens": 3105,
+      "emailsDelivered": 20,
+      "seconds": 8.232,
+      "secondsSpread": 0.5,
+      "extraLlmCalls": 0,
+      "extraTokens": 0,
+      "duplicateEmails": 0,
+      "secondsLost": 0
+    },
+    {
+      "mode": "naive",
+      "killAt": 0.25,
+      "llmCalls": 55,
+      "tokens": 4773,
+      "emailsDelivered": 25,
+      "seconds": 10.242,
+      "secondsSpread": 2.1,
+      "extraLlmCalls": 13,
+      "extraTokens": 1668,
+      "duplicateEmails": 5,
+      "secondsLost": 2
+    },
+    {
+      "mode": "naive",
+      "killAt": 0.5,
+      "llmCalls": 65,
+      "tokens": 5204,
+      "emailsDelivered": 30,
+      "seconds": 13.542,
+      "secondsSpread": 4.2,
+      "extraLlmCalls": 23,
+      "extraTokens": 2099,
+      "duplicateEmails": 10,
+      "secondsLost": 5.3
+    },
+    {
+      "mode": "naive",
+      "killAt": 0.75,
+      "llmCalls": 76,
+      "tokens": 5687,
+      "emailsDelivered": 36,
+      "seconds": 15.397,
+      "secondsSpread": 1.3,
+      "extraLlmCalls": 34,
+      "extraTokens": 2582,
+      "duplicateEmails": 16,
+      "secondsLost": 7.2
+    }
+  ]
+}

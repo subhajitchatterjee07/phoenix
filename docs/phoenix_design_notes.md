@@ -445,3 +445,12 @@ them as not done (extra rule, extra write per step). Visibility comes from logs/
   over and pays again. A side effect goes straight to the provider with a fresh random key,
   so a repeat is a duplicate. Workflows, planner, leases and fakes are identical: the only
   difference is the durability, which is exactly what the comparison measures.
+- Recovery metrics (PHX-061, 1 Dec 2026). Scenario (your call): the outreach agent, 20
+  companies each summarised and emailed, then a report (42 steps), with a `kill -9` at 25 /
+  50 / 75 % of the run under Phoenix and under `NAIVE_BASELINE=1`. A final-email-only plan
+  would almost never show a duplicate. `npm run metrics` (tsx, by hand before a release,
+  not CI) writes `docs/metrics/recovery.json` + `.md`, and fails if Phoenix ever breaks a
+  guarantee (> 1 extra call per crash, or any duplicate). Timing was noise-bound at first
+  (negative "time lost", cold starts), so each mode gets a discarded warm-up run, each
+  point is the median of 3, and a time inside the no-crash runs' own spread shows as
+  "≈ 0". The fake LLM gained `GET /tokens` for exact token counts.

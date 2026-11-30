@@ -102,3 +102,11 @@ it("answers a planner prompt with a plan (JSON), changeable with POST /plan; /re
   expect(await ask()).toEqual(DEFAULT_PLAN);
   expect((await llm.chat.completions.create({ model: "m", messages })).choices[0]?.message.content).toMatch(/^fake answer /);
 });
+
+it("GET /tokens: the tokens of every answered call per (task, step), the same numbers the client sees", async () => {
+  const a = await llm.chat.completions.create({ model: "m", messages }, forStep(42, 3));
+  const b = await llm.chat.completions.create({ model: "m", messages }, forStep(42, 3));
+  expect((await app.inject({ url: "/tokens" })).json()).toEqual({ "42:3": a.usage!.total_tokens + b.usage!.total_tokens });
+  await app.inject({ method: "POST", url: "/reset" });
+  expect((await app.inject({ url: "/tokens" })).json()).toEqual({});
+});
