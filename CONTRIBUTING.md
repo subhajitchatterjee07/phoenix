@@ -14,8 +14,8 @@ Tickets live on the [build board](https://claude.ai/artifact/RUKvrgK8Mg2STL5RY7w
 No direct pushes to `main` or `dev`; a ruleset enforces it.
 
 ## Pull requests
-- One ticket = one PR, at most **100 changed lines**. Lockfiles and Markdown (`*.md`) don't count.
-  Bigger? Split the ticket first.
+- One ticket = one PR, kept small enough to review in one sitting. (The 100-line cap was
+  dropped on 1 Dec 2026: splitting tickets was costing more than it saved.)
 - Title: `PHX-031: send_email writes events + outbox in one transaction`.
 - Fill in every section of the template, especially **Why** and **Crash scenario**.
 - CI must be green before review.

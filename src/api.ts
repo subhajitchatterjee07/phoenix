@@ -6,12 +6,12 @@ import { config } from "./config.js"; // validates the environment before anythi
 import { pool } from "./db.js";
 import { log } from "./log.js";
 import { createTask, decide, getTask, listOutbox, listSteps, stuckDeliveries, stuckTasks } from "./queries.js";
-import { CURRENT_WORKFLOW_VERSION, Input } from "./workflows.js";
+import { CURRENT_WORKFLOW_VERSION } from "./workflows.js";
 
 // LLD §8. The API writes only `tasks` (and later `decisions`), never `events` or `outbox`.
 const NewTaskBody = z.object({
   goal: z.string().min(1),
-  input: Input, // the workflow's own schema: a bad input is a 400 now, not a FAILED task later
+  input: z.record(z.string(), z.unknown()), // v2: the planner reads it; validatePlan checks the plan against it (D-49)
   maxSteps: z.number().int().positive().optional(),
   tokenBudget: z.number().int().positive().optional(),
 });

@@ -5,7 +5,7 @@ import type { PlanItem } from "../src/plan.js";
 import { inputHash, PermanentError, TaskFailed, type StepContext } from "../src/step.js";
 import type { Llm } from "../src/steps.js";
 import { createLlm } from "../src/tools/llm.js";
-import { buildFakeLlm } from "../testing/fake-llm.js";
+import { buildFakeLlm, DEFAULT_PLAN } from "../testing/fake-llm.js";
 import { seedRunningTask } from "../testing/seed.js";
 import { createTestDb } from "../testing/test-db.js";
 
@@ -59,4 +59,34 @@ it("resolved args are checked against the registry: a reference to a missing fie
   const bad: PlanItem[] = [{ id: "mail", type: "send_email", args: { to: "$input.nobody", brief: "hi", guarantee: "AT_LEAST_ONCE" } }];
   await expect(run(bad)).rejects.toThrow(/plan step "mail" \(send_email\)/);
   expect(await events()).toEqual([]); // nothing ran, nothing paid
+});
+
+// PHX-053: loops (the fake planner's default plan: summarise each source, then one report).
+const looped = DEFAULT_PLAN as unknown as PlanItem[];
+const sources = { sources: ["text A", "text B", "text C"] };
+const runLooped = (deps: Partial<{ llm: Llm }> = {}) => runSteps(ctx, looped, { input: sources, results: {} }, { llm, goal: "g", ...deps });
+const calls = async () => Object.values((await fake.inject({ url: "/stats" })).json() as Record<string, number>).reduce((a, b) => a + b, 0);
+
+it("a loop runs its body once per element in input order; $summary[*] hands every result to the report", async () => {
+  await runLooped();
+  const rows = await events();
+  expect(rows.map((r) => r.step_type)).toEqual(["llm_summarize", "llm_summarize", "llm_summarize", "write_report"]);
+  sources.sources.forEach((text, i) => expect(rows[i].input_hash).toBe(inputHash("llm_summarize", { text, focus: "key facts" })));
+  expect(rows[3].input_hash).toBe(inputHash("write_report", { from: rows.slice(0, 3).map((r) => r.result_inline) }));
+});
+
+it("a replay of a looped plan (a new worker after a crash) re-pays nothing: the same step ids, saved results", async () => {
+  await runLooped();
+  await fake.inject({ method: "POST", url: "/reset" });
+  ctx = { ...ctx, nextStepId: 1 }; // a new worker replays from the top
+  await runLooped();
+  expect(await calls()).toBe(0);
+  expect(await events()).toHaveLength(4);
+});
+
+it("a summary that fails inside the loop degrades in place; the report still gets one entry per source", async () => {
+  await runLooped({ llm: failingOn("text B") });
+  const rows = await events();
+  expect(rows.map((r) => r.status)).toEqual(["OK", "ERROR", "OK", "OK"]);
+  expect(rows[3].input_hash).toBe(inputHash("write_report", { from: [rows[0].result_inline, "not available (HTTP 404)", rows[2].result_inline] }));
 });

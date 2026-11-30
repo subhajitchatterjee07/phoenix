@@ -18,10 +18,10 @@ beforeAll(async () => {
 });
 afterAll(() => Promise.all([api.close(), drop()]));
 
-it("POST /tasks: 201 { taskId }, a PENDING task with its input and the default limits", async () => {
+it("POST /tasks: 201 { taskId }, a PENDING task on the current workflow (v2, the planner) with its input", async () => {
   const res = await post({ goal: "How do schools price lunch?", input: sources });
   expect(res.statusCode).toBe(201);
-  expect(await row(res.json().taskId)).toEqual({ status: "PENDING", input: sources, max_steps: 200, token_budget: null, workflow_version: 1 });
+  expect(await row(res.json().taskId)).toEqual({ status: "PENDING", input: sources, max_steps: 200, token_budget: null, workflow_version: 2 });
 });
 
 it("POST /tasks stores maxSteps and tokenBudget", async () => {
@@ -32,8 +32,8 @@ it("POST /tasks stores maxSteps and tokenBudget", async () => {
 it.each([
   ["no goal", { input: sources }, /goal/],
   ["no input", { goal: "g" }, /input/],
-  ["input the workflow can't run (no sources)", { goal: "g", input: { sources: [] } }, /sources/],
-  ["a bad email", { goal: "g", input: { ...sources, email: { to: "nope", guarantee: "AT_LEAST_ONCE" } } }, /email/],
+  ["an input that's a list, not an object", { goal: "g", input: ["a", "b"] }, /input/],
+  ["an input that's text", { goal: "g", input: "summarise this" }, /input/],
   ["maxSteps 0", { goal: "g", input: sources, maxSteps: 0 }, /maxSteps/],
 ])("POST /tasks with %s: 400 naming the field, and no task is created", async (_, body, field) => {
   const before = (await db.query("SELECT count(*)::int AS n FROM tasks")).rows[0].n;
