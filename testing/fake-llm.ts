@@ -9,9 +9,18 @@ type ChatBody = { model?: string; messages?: unknown[] };
 export type Faults = { latencyMs: number; rate429: number; retryAfterS: number | null; rate5xx: number; rateHang: number };
 const NO_FAULTS: Faults = { latencyMs: 0, rate429: 0, retryAfterS: null, rate5xx: 0, rateHang: 0 };
 
+/** make_plan's system prompt starts with this (src/planner.ts); a test keeps the two in sync. */
+export const PLANNER_MARKER = "PHOENIX PLANNER v1";
+/** The default plan (PLAN_FORMAT.md): summarise each input source, then one report. */
+export const DEFAULT_PLAN = [
+  { forEach: "$input.sources", as: "source", do: [{ id: "summary", type: "llm_summarize", args: { text: "{{source}}", focus: "key facts" } }] },
+  { id: "report", type: "write_report", args: { from: "$summary[*]" } },
+];
+
 export function buildFakeLlm(initial: Partial<Faults> = {}) {
   const app = Fastify();
   let faults: Faults = { ...NO_FAULTS, ...initial };
+  let plan: unknown = DEFAULT_PLAN; // what a planner call gets; POST /plan changes it (Chaos 7)
   const calls = new Map<string, number>(); // "task:step" → number of LLM calls
 
   app.post<{ Body: ChatBody }>("/v1/chat/completions", async (req, reply) => {
@@ -34,7 +43,9 @@ export function buildFakeLlm(initial: Partial<Faults> = {}) {
     // Deterministic: the same messages always get the same answer and token counts.
     const prompt = JSON.stringify(messages);
     const digest = createHash("sha256").update(prompt).digest("hex").slice(0, 12);
-    const content = `fake answer ${digest}`;
+    const first = (messages[0] as { content?: unknown }).content;
+    const isPlanner = typeof first === "string" && first.startsWith(PLANNER_MARKER);
+    const content = isPlanner ? JSON.stringify(plan) : `fake answer ${digest}`;
     const promptTokens = Math.ceil(prompt.length / 4); // ~4 characters per token
     const completionTokens = Math.ceil(content.length / 4);
     return {
@@ -50,8 +61,10 @@ export function buildFakeLlm(initial: Partial<Faults> = {}) {
   app.get("/stats", async () => Object.fromEntries(calls));
   app.get("/faults", async () => faults);
   app.post<{ Body: Partial<Faults> }>("/faults", async (req) => (faults = { ...faults, ...req.body }));
+  app.post<{ Body: unknown }>("/plan", async (req) => ((plan = req.body), { ok: true }));
   app.post("/reset", async () => {
     calls.clear();
+    plan = DEFAULT_PLAN;
     return { ok: true };
   });
   return app;
