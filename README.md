@@ -27,6 +27,20 @@ Every guarantee has a chaos test that breaks the system on purpose and runs in C
 | New code ships while tasks are in flight | Each task replays the workflow **version** it started on | Chaos L5: a v1 task survives a v2 deploy |
 | 50 tasks, 3 workers racing for them | Each task runs exactly once | Chaos 1: 200 LLM calls for 200 steps, **0 wasted** |
 
+## The cost of a crash
+
+The same agent, crashed at the same points, with Phoenix and with a naive retry (no step log, no
+outbox). Phoenix pays for the one call that was in flight; the naive retry pays for everything again,
+**including emails to customers who already got one**.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/metrics/recovery-dark.svg">
+  <img alt="With Phoenix a crash costs 1 extra LLM call and 0 duplicate emails; with naive retry up to 34 extra calls and 16 duplicate emails." src="docs/metrics/recovery-light.svg">
+</picture>
+
+Measured by `npm run metrics` on the full stack (median of 3 runs per point); the numbers, the
+method and the noise band are in [`docs/metrics/recovery.md`](docs/metrics/recovery.md).
+
 ## How it works
 
 ```mermaid
