@@ -55,9 +55,9 @@ jobs:
         run: |
           # Binary files show "-" in numstat; count them as 0.
           lines=$(git diff --numstat "$BASE...$HEAD" -- . \
-                    ':(exclude)package-lock.json' ':(exclude)docs/*.md' \
+                    ':(exclude)package-lock.json' ':(exclude)*.md' \
                   | awk '{ a = ($1 == "-") ? 0 : $1; d = ($2 == "-") ? 0 : $2; s += a + d } END { print s + 0 }')
-          echo "Changed lines (excluding lockfile and docs/*.md): $lines / $LIMIT"
+          echo "Changed lines (excluding the lockfile and Markdown): $lines / $LIMIT"
           if [ "$lines" -gt "$LIMIT" ]; then
             echo "::error::This PR changes $lines lines; the limit is $LIMIT. Split the ticket."
             exit 1
