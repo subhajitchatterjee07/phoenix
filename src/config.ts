@@ -32,6 +32,9 @@ const ConfigSchema = z.object({
   // L5 alerts (LLD §12). Task: above OVERLOAD_MAX_WAIT_MS, so waiting out an outage isn't "stuck".
   STUCK_TASK_MINUTES: positiveInt().default(20),
   STUCK_OUTBOX_MINUTES: positiveInt().default(10), // 8 dispatcher attempts end in about 4 min
+  // PHX-060: the "before Phoenix" baseline for the recovery metrics (phase 8). "1" = no step log,
+  // no replay, side effects sent directly: a crash restarts the task from scratch. Never in production.
+  NAIVE_BASELINE: z.enum(["0", "1"]).default("0"),
   DEFAULT_MAX_STEPS: positiveInt().default(200),
   INLINE_RESULT_MAX_BYTES: positiveInt().default(65_536),
   LLM_TIMEOUT_MS: positiveInt().default(60_000),

@@ -438,3 +438,10 @@ them as not done (extra rule, extra write per step). Visibility comes from logs/
   a reason, not a 400. v1 tasks keep v1's schema (pinned). Chaos 6 and the README quick start
   create v2 tasks, so they tell the fake planner to plan the approval + email. Also: the
   100-line PR limit was dropped (ruleset check removed, CI job deleted).
+- Naive baseline (PHX-060, 1 Dec 2026), for phase 8's metrics. Decided (your call): a worker
+  flag, `NAIVE_BASELINE=1` (default `0`, compose passes it through), rather than a separate
+  runner that would re-implement the workflows and drift. With it on, `step()` runs `fn` with
+  the same retries but never looks up or saves anything, so a crash means the task starts
+  over and pays again. A side effect goes straight to the provider with a fresh random key,
+  so a repeat is a duplicate. Workflows, planner, leases and fakes are identical: the only
+  difference is the durability, which is exactly what the comparison measures.
