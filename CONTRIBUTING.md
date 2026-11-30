@@ -14,7 +14,7 @@ Tickets live on the [build board](https://claude.ai/artifact/RUKvrgK8Mg2STL5RY7w
 No direct pushes to `main` or `dev`; a ruleset enforces it.
 
 ## Pull requests
-- One ticket = one PR, at most **100 changed lines**. Lockfiles and `docs/*.md` don't count.
+- One ticket = one PR, at most **100 changed lines**. Lockfiles and Markdown (`*.md`) don't count.
   Bigger? Split the ticket first.
 - Title: `PHX-031: send_email writes events + outbox in one transaction`.
 - Fill in every section of the template, especially **Why** and **Crash scenario**.
