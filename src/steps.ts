@@ -1,0 +1,32 @@
+import type { z } from "zod";
+import { REGISTRY, type StepType } from "./registry.js";
+import { requestApproval, step, TaskFailed, type StepContext, type StepMeta, type StepResult } from "./step.js";
+import type { ChatMessage, LlmCall, LlmReply } from "./tools/llm.js";
+
+export type Llm = { chat(messages: ChatMessage[], call: LlmCall): Promise<LlmReply> };
+export type Deps = { llm: Llm; goal: string };
+type Args<T extends StepType> = z.infer<(typeof REGISTRY)[T]["args"]>;
+
+const LLM = { provider: "llm" }; // every LLM step shares the provider's cool-down (H5)
+const ask = (llm: Llm, ctx: StepContext, meta: StepMeta, system: string, user: string) =>
+  llm.chat([{ role: "system", content: system }, { role: "user", content: user }], { taskId: ctx.taskId, stepId: meta.stepId, signal: meta.signal })
+    .then((r) => ({ value: r.content, tokens: r.tokens }));
+
+/** How each registry type runs, as a step (LLD §6.1). Workflow v2's interpreter calls these. */
+export const RUNNERS: { [T in StepType]: (ctx: StepContext, args: Args<T>, deps: Deps) => Promise<StepResult<unknown>> } = {
+  llm_summarize: (ctx, args, { llm }) =>
+    step(ctx, "llm_summarize", args, (a, m) => ask(llm, ctx, m, `Summarise the text in two sentences. Focus on: ${a.focus}`, a.text), LLM),
+  write_report: (ctx, args, { llm, goal }) =>
+    step(ctx, "write_report", args, (a, m) =>
+      ask(llm, ctx, m, `Write a short report that answers: ${goal}`, a.from.map((s, i) => `Source ${i + 1}: ${s}`).join("\n")), LLM),
+  request_approval: async (ctx, args) => {
+    const d = await requestApproval(ctx, args); // may Suspend: the task parks until someone decides
+    if (d.decision !== "APPROVED") throw new TaskFailed(`rejected by ${d.decidedBy}: ${d.comment ?? "no comment"}`);
+    return { ok: true, value: d };
+  },
+  send_email: (ctx, args, { llm, goal }) =>
+    step(ctx, "send_email", args, (a, m) => ask(llm, ctx, m, "Write a short email that delivers this brief.", a.brief), {
+      ...LLM,
+      outbox: (body) => ({ kind: "email", guarantee: args.guarantee, recipient: args.to, payload: { subject: goal, body } }),
+    }),
+};
