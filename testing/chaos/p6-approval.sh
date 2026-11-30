@@ -23,8 +23,15 @@ wait_status() { # $1 = status, $2 = seconds
 
 out=$(docker compose up -d --build --wait 2>&1) || fail "compose up failed:\n$out"
 wait_api
+# Workflow v2 (PHX-053): the planner decides the steps, so tell the fake planner to plan an
+# approval and an email (summaries → report → approval → email to $input.boss).
+curl -sf localhost:9001/plan -X POST -H 'content-type: application/json' -d '[
+  {"forEach": "$input.sources", "as": "source", "do": [{"id": "summary", "type": "llm_summarize", "args": {"text": "{{source}}", "focus": "key facts"}}]},
+  {"id": "report", "type": "write_report", "args": {"from": "$summary[*]"}},
+  {"id": "approval", "type": "request_approval", "args": {"report": "$report"}},
+  {"id": "mail", "type": "send_email", "args": {"to": "$input.boss", "brief": "$report", "guarantee": "AT_LEAST_ONCE"}}]' >/dev/null
 id=$(api /tasks -X POST -H 'content-type: application/json' -d '{"goal": "chaos 6", "input": {"sources": ["a", "b", "c"],
-  "approval": true, "email": {"to": "boss@example.com", "guarantee": "AT_LEAST_ONCE"}}}' | field taskId)
+  "boss": "boss@example.com"}}' | field taskId)
 wait_status WAITING_APPROVAL 60
 before=$(api "/tasks/$id/steps" | node -e 'console.log(JSON.parse(require("fs").readFileSync(0)).length)')
 tok=$(token) # every claim bumps it: unchanged after the restart = nobody claimed the waiting task

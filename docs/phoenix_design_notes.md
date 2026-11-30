@@ -428,3 +428,13 @@ them as not done (extra rule, extra write per step). Visibility comes from logs/
   so a replay rebuilds identical args. Resolved args are checked against the registry; an
   invalid one is a `TaskFailed` naming the step. 052a = `resolve()`, 052b = the step runners
   and the loop over a plan's steps; `forEach` and `$id[*]` are PHX-053.
+- Loops and workflow v2 live (PHX-053, 1 Dec 2026). `resolve()` now handles `$id[*]` (every
+  iteration's result, in order) and `{{name.field}}` (the current loop element; a whole-string
+  `{{name}}` keeps its type, inside text it's interpolated). The interpreter runs a loop body
+  once per element in input order, so replays get the same step ids. `runTaskV2` = `makePlan`
+  → `validatePlan` → `runSteps`, registered as `WORKFLOWS[2]` and made current. D-49 (your
+  call): under v2, `POST /tasks` accepts any JSON object as `input`. The planner reads it, and
+  `validatePlan` rejects a plan that doesn't fit it, so "no sources" is now a FAILED task with
+  a reason, not a 400. v1 tasks keep v1's schema (pinned). Chaos 6 and the README quick start
+  create v2 tasks, so they tell the fake planner to plan the approval + email. Also: the
+  100-line PR limit was dropped (ruleset check removed, CI job deleted).

@@ -77,18 +77,26 @@ npm ci
 docker compose up -d --build --wait     # Postgres, API, 3 workers, dispatcher, fake LLM, fake email
 ```
 
-Create a task that summarises three sources, waits for approval, then emails the report:
+Phoenix plans each task with an LLM: from the goal and the input it writes a small plan
+(loops, references), saves it as step 1, validates it, then runs it. With the fake LLM, you choose
+the plan it returns. Here: summarise each source, write a report, wait for approval, email the boss.
 
 ```bash
+curl -s localhost:9001/plan -H 'content-type: application/json' -d '[
+  {"forEach": "$input.sources", "as": "source", "do": [
+    {"id": "summary", "type": "llm_summarize", "args": {"text": "{{source}}", "focus": "lunch prices"}}]},
+  {"id": "report",   "type": "write_report",     "args": {"from": "$summary[*]"}},
+  {"id": "approval", "type": "request_approval", "args": {"report": "$report"}},
+  {"id": "mail",     "type": "send_email",       "args": {"to": "$input.boss", "brief": "$report", "guarantee": "AT_LEAST_ONCE"}}]'
+
 curl -s localhost:8000/tasks -H 'content-type: application/json' -d '{
   "goal": "Compare the lunch prices of these schools",
-  "input": { "sources": ["text A", "text B", "text C"], "approval": true,
-             "email": { "to": "boss@example.com", "guarantee": "AT_LEAST_ONCE" } } }'
+  "input": { "sources": ["text A", "text B", "text C"], "boss": "boss@example.com" } }'
 # → {"taskId": 1}
 
 curl -s localhost:8000/tasks/1                  # status: WAITING_APPROVAL
-curl -s localhost:8000/tasks/1/steps            # every saved step, with results and attempts
-curl -s localhost:8000/tasks/1/steps/5/approve -H 'content-type: application/json' -d '{"decidedBy": "you"}'
+curl -s localhost:8000/tasks/1/steps            # make_plan, 3 summaries, the report: results and attempts
+curl -s localhost:8000/tasks/1/steps/6/approve -H 'content-type: application/json' -d '{"decidedBy": "you"}'
 curl -s localhost:8000/tasks/1/outbox           # the email: PENDING → SENT
 ```
 
@@ -142,7 +150,8 @@ logs) · vitest · Docker Compose · GitHub Actions · OpenAI-compatible LLM cli
 
 ```
 src/        api.ts · worker.ts · dispatcher.ts · step.ts (replay engine) · heartbeat.ts
-            queries.ts (every SQL statement) · workflows.ts · registry.ts (planner step types)
+            queries.ts (every SQL statement) · planner.ts · plan.ts (validation) · interpreter.ts
+            resolve.ts · steps.ts (step runners) · registry.ts · workflows.ts (v1) · workflow-v2.ts
 testing/    fake-llm.ts · fake-email.ts · chaos/ (one script per guarantee)
 docs/       HLD.md · LLD.md · PLAN_FORMAT.md · phoenix_design_notes.md
 migrations/ 001_init.sql · 002_provider_cooldown.sql · 003_workflow_version.sql
@@ -156,7 +165,7 @@ migrations/ 001_init.sql · 002_provider_cooldown.sql · 003_workflow_version.sq
 | v0.2.0 | Durable replay, retries with backoff, the transactional outbox |
 | v0.3.0 | Leases, fencing tokens, atomic claim, a shared provider rate limit |
 | v0.4.0 | The REST API and human approvals |
-| next | Versioned workflows, JSON logs and alerts (done); an **LLM planner** that writes the plan from the goal (in progress); a Python MCP tools server; recovery metrics (cost of a crash, naive vs Phoenix) |
+| next | Versioned workflows, JSON logs and alerts, and the **LLM planner** (workflow v2: plan → validate → run, with loops and references), all done; web steps (fetch / search); a Python MCP tools server; recovery metrics (cost of a crash, naive vs Phoenix) |
 
 Known limitations, tracked openly: no authentication on approve / reject yet; a task that hits
 the same bug on every attempt retries forever (a dead-letter state is planned); step results

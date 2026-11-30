@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { requestApproval, step, TaskFailed, type StepContext, type StepResult } from "./step.js";
 import { llm as defaultLlm, type ChatMessage, type LlmCall, type LlmReply } from "./tools/llm.js";
+import { runTaskV2 } from "./workflow-v2.js";
 
 export type Task = { taskId: number; goal: string; input: unknown };
 type Llm = { chat(messages: ChatMessage[], call: LlmCall): Promise<LlmReply> };
@@ -97,5 +98,5 @@ function valueOf<T>(result: StepResult<T>): T {
  * created with. Adding, removing or reordering steps, or changing their args, is a NEW entry;
  * never edit one that unfinished tasks still use. New tasks get CURRENT_WORKFLOW_VERSION.
  */
-export const WORKFLOWS: Record<number, typeof runTask> = { 1: runTask };
-export const CURRENT_WORKFLOW_VERSION = 1;
+export const WORKFLOWS: Record<number, typeof runTask> = { 1: runTask, 2: runTaskV2 }; // 2: the planner (PHX-053)
+export const CURRENT_WORKFLOW_VERSION = 2;
