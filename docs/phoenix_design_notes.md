@@ -420,3 +420,11 @@ them as not done (extra rule, extra write per step). Visibility comes from logs/
   naming its path (`plan[0].do[0].args: missing "text"`). It's a hand-written walk, not a
   zod union, because union errors don't say which item failed. 051a = all of that,
   051b = references point at something defined earlier.
+- Plan interpreter (PHX-052, 30 Nov 2026). PLAN_FORMAT gives the runner's shape, but not
+  what happens when one step fails for good. Decided: the v1 rule (D-23), made general.
+  A failed `llm_summarize` becomes the text "not available (<reason>)" and the plan goes on.
+  A failed `write_report`, `request_approval` or `send_email` fails the task, and so does a
+  `write_report` whose inputs all failed (there's nothing to deliver). `resolve()` is pure,
+  so a replay rebuilds identical args. Resolved args are checked against the registry; an
+  invalid one is a `TaskFailed` naming the step. 052a = `resolve()`, 052b = the step runners
+  and the loop over a plan's steps; `forEach` and `$id[*]` are PHX-053.
