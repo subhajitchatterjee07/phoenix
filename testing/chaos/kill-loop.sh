@@ -27,7 +27,7 @@ out=$(docker compose up -d --build --wait --scale worker=1 2>&1) || fail "compos
 curl -sf -X POST localhost:9001/reset >/dev/null
 input=$(node -e 'console.log(JSON.stringify({ sources: Array.from({ length: +process.argv[1] }, (_, i) => `source ${i}`) }))' "$SOURCES")
 # max_steps = the task's real size: SOURCES summaries + 1 report (the default 200 is too small at 200 sources)
-id=$(sql "INSERT INTO tasks (goal, input, max_steps) VALUES ('chaos kill loop', '$input', $((SOURCES + 1))) RETURNING task_id" | head -1)
+id=$(sql "INSERT INTO tasks (goal, input, max_steps) VALUES ('chaos kill loop', '$input', $((SOURCES + 1))) RETURNING task_id" | sed -n 1p)
 echo "task $id: $SOURCES sources ($((SOURCES + 1)) LLM steps), $KILLS kills planned, LLM latency ${FAKE_LLM_LATENCY_MS} ms"
 
 kills=0

@@ -19,7 +19,7 @@ until_true() { # $1 = shell condition, $2 = timeout seconds, $3 = what we wait f
   for _ in $(seq 1 "$2"); do eval "$1" && return 0; sleep 1; done
   fail "timed out after $2 s waiting for: $3"
 }
-exited_137() { [ "$(docker compose ps -a "$1" --format '{{.ExitCode}}' | head -1)" = 137 ]; }
+exited_137() { [ "$(docker compose ps -a "$1" --format '{{.ExitCode}}' | sed -n 1p)" = 137 ]; }
 crash() { # $1 = service, $2 = failpoint: start ONE with CRASH_AT, wait for the SIGKILL
   CRASH_AT=$2 docker compose up -d --no-deps --scale "$1"=1 "$1" >/dev/null 2>&1
   until_true "exited_137 $1" 60 "$1 to die at $2"
@@ -31,7 +31,7 @@ docker compose stop worker dispatcher >/dev/null 2>&1
 curl -sf -X POST localhost:9002/reset >/dev/null
 first=$(sql "INSERT INTO tasks (goal, input) SELECT 'chaos outbox ' || g,
   '{\"sources\":[\"a\",\"b\"],\"email\":{\"to\":\"boss@example.com\",\"guarantee\":\"AT_LEAST_ONCE\"}}'
-  FROM generate_series(1, $TASKS) g RETURNING task_id" | head -1)
+  FROM generate_series(1, $TASKS) g RETURNING task_id" | sed -n 1p)
 mine="task_id >= $first"
 
 crash worker between_event_and_outbox
