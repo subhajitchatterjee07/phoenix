@@ -22,6 +22,7 @@ export function buildFakeLlm(initial: Partial<Faults> = {}) {
   let faults: Faults = { ...NO_FAULTS, ...initial };
   let plan: unknown = DEFAULT_PLAN; // what a planner call gets; POST /plan changes it (Chaos 7)
   const calls = new Map<string, number>(); // "task:step" → number of LLM calls
+  const tokens = new Map<string, number>(); // "task:step" → tokens of every answered call (PHX-061)
 
   app.post<{ Body: ChatBody }>("/v1/chat/completions", async (req, reply) => {
     const { model = "fake", messages } = req.body ?? {};
@@ -48,6 +49,7 @@ export function buildFakeLlm(initial: Partial<Faults> = {}) {
     const content = isPlanner ? JSON.stringify(plan) : `fake answer ${digest}`;
     const promptTokens = Math.ceil(prompt.length / 4); // ~4 characters per token
     const completionTokens = Math.ceil(content.length / 4);
+    tokens.set(key, (tokens.get(key) ?? 0) + promptTokens + completionTokens);
     return {
       id: `chatcmpl-fake-${digest}`,
       object: "chat.completion",
@@ -59,11 +61,13 @@ export function buildFakeLlm(initial: Partial<Faults> = {}) {
   });
 
   app.get("/stats", async () => Object.fromEntries(calls));
+  app.get("/tokens", async () => Object.fromEntries(tokens));
   app.get("/faults", async () => faults);
   app.post<{ Body: Partial<Faults> }>("/faults", async (req) => (faults = { ...faults, ...req.body }));
   app.post<{ Body: unknown }>("/plan", async (req) => ((plan = req.body), { ok: true }));
   app.post("/reset", async () => {
     calls.clear();
+    tokens.clear();
     plan = DEFAULT_PLAN;
     return { ok: true };
   });
