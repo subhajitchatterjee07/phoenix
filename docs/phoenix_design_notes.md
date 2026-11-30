@@ -409,3 +409,14 @@ them as not done (extra rule, extra write per step). Visibility comes from logs/
   varies, so asking again usually fixes it, up to the 5 attempts, then ERROR → the task
   FAILS with the reason. Workflow v2 isn't registered in `WORKFLOWS` until the interpreter
   exists (PHX-052/053). 050a = the fake's planner mode, 050b = `makePlan`.
+- Plan validation (PHX-051, 30 Nov 2026). PLAN_FORMAT says args are validated "after
+  resolution", but values that hold references are only known at run time, and the most
+  common planner slip (a wrong arg name) is visible right away. Decided: `validatePlan`
+  checks up front, before any step is paid for: structure, known step types, unique ids,
+  every required arg present and no unknown ones, literal values (no `$` / `{{ }}`) against
+  the schema, `forEach` over a real list in the task input, and the expanded step count +
+  `make_plan` against `max_steps`. Values that hold references are checked when the
+  interpreter resolves them (PHX-052). All problems go into one `TaskFailed` reason, each
+  naming its path (`plan[0].do[0].args: missing "text"`). It's a hand-written walk, not a
+  zod union, because union errors don't say which item failed. 051a = all of that,
+  051b = references point at something defined earlier.
