@@ -498,3 +498,9 @@ them as not done (extra rule, extra write per step). Visibility comes from logs/
   so a calculated number (or an mcp_tool object) couldn't reach a report. It now takes any
   values and JSON-encodes non-strings in the prompt; the "every input failed" check had to
   learn that inputs may not be strings (a test caught the crash).
+- Chaos 7b (PHX-059, 1 Dec 2026). The phase 7b gate: (A) kill -9 phoenix-tools mid-call; the
+  connection error is transient, so the step retries and succeeds once the server is back;
+  (B) kill the worker with both calculations saved; the replay makes 0 MCP calls. The server
+  stays stateless: it logs one line per call, and `docker compose logs` keeps them across a
+  kill, so the script counts calls there. `TOOLS_DELAY_MS` (chaos only, like the fake LLM's
+  latency) makes the kill land mid-call. Runs in CI (~1.5 min).

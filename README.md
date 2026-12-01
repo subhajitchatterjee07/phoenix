@@ -25,6 +25,7 @@ Every guarantee has a chaos test that breaks the system on purpose and runs in C
 | A worker dies or freezes for 60 s | Another worker takes over within **38 s**; the frozen one's late writes are **rejected** | Chaos 5: takeover measured at 27 s and 29 s, 0 stale writes |
 | Everything restarts while a task waits days for approval | The task stays parked, then resumes when approved, re-paying nothing | Chaos 6: `docker compose down` + `up`, approve, DONE |
 | New code ships while tasks are in flight | Each task replays the workflow **version** it started on | Chaos L5: a v1 task survives a v2 deploy |
+| The tools server is `kill -9`'d mid-calculation | The call is retried and succeeds; after a worker crash, replay makes **0** tool calls | Chaos 7b: step retried (4 attempts), 0 MCP calls on replay |
 | 50 tasks, 3 workers racing for them | Each task runs exactly once | Chaos 1: 200 LLM calls for 200 steps, **0 wasted** |
 
 ## The cost of a crash
@@ -125,6 +126,7 @@ npm test                 # 190 unit tests
 npm run chaos:p2         # kill -9 a worker 20 times during one task
 npm run chaos:p5         # kill one worker, freeze another for 60 s
 npm run chaos:p6         # restart everything while a task waits for approval
+npm run chaos:p7b        # kill the tools server mid-call, then the worker
 ```
 
 ## API
@@ -152,7 +154,7 @@ Phoenix is built the way a team ships production software:
 - **Tests that can fail.** Every new test is checked by breaking the code it protects on purpose
   (removing a lock, an index condition, a retry rule) and watching it go red.
 - **A chaos gate per phase.** Each phase ships only when its chaos test passes. Chaos 0, 1, 3, 4, 5
-  and 6 run in CI on every PR; Chaos 2 (5 minutes, 20 kills) runs before every release. Flaky
+  6, 7 and 7b run in CI on every PR; Chaos 2 (5 minutes, 20 kills) runs before every release. Flaky
   tests are root-caused, not re-run until green.
 - **Releases.** `dev` is the integration branch; `main` only receives release PRs after the full
   suite passes. Four releases so far: `v0.1.0` → `v0.4.0`.
@@ -180,7 +182,7 @@ migrations/ 001_init.sql · 002_provider_cooldown.sql · 003_workflow_version.sq
 | v0.2.0 | Durable replay, retries with backoff, the transactional outbox |
 | v0.3.0 | Leases, fencing tokens, atomic claim, a shared provider rate limit |
 | v0.4.0 | The REST API and human approvals |
-| next | Versioned workflows, JSON logs and alerts, and the **LLM planner** (workflow v2: plan → validate → run, with loops and references), recovery metrics (the chart above) and web steps (`web_search`, `fetch_page` with an SSRF allowlist), all done; a Python MCP tools server with `calculate` and an allowlisted `mcp_tool` step, all done; next the tools chaos test and v1.0 |
+| next | Versioned workflows, JSON logs and alerts, and the **LLM planner** (workflow v2: plan → validate → run, with loops and references), recovery metrics (the chart above) and web steps (`web_search`, `fetch_page` with an SSRF allowlist), all done; a Python MCP tools server with `calculate` and an allowlisted `mcp_tool` step (Chaos 7b), all done; next v1.0 |
 
 Known limitations, tracked openly: no authentication on approve / reject yet; a task that hits
 the same bug on every attempt retries forever (a dead-letter state is planned); step results
