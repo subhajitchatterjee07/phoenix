@@ -18,6 +18,8 @@ const HELP = `Type a goal to run it as a task. Commands:
   /show <id>                    a task's steps and report
   /watch <id>                   follow a running task
   /approve <id>  /reject <id>   decide a task waiting for approval
+  /cancel <id>                  stop a task (its worker lets go within a heartbeat)
+  /resume <id>                  run a cancelled or failed task again: saved steps aren't redone
   /help  /quit`;
 
 const oneLine = (v: unknown) => (typeof v === "string" ? v : JSON.stringify(v)).replace(/\s+/g, " ");
@@ -74,7 +76,7 @@ export function createCli(api: string, io: Io, pollMs = 1_000) {
         io.out(`  ✓ DONE · ${steps.length} steps · ${task.tokensUsed} tokens`);
         return printReport(steps);
       }
-      if (task.status === "FAILED") return io.out(`  ✗ FAILED: ${task.failureReason}`);
+      if (task.status === "FAILED" || task.status === "CANCELLED") return io.out(`  ✗ ${task.status}: ${task.failureReason} (/resume ${id} to continue)`);
       if (task.status === "WAITING_APPROVAL") {
         printReport(steps);
         const answer = (await io.ask("  ? approve and continue? [y = approve / n = reject / Enter = decide later] ")).trim().toLowerCase();
@@ -104,7 +106,7 @@ export function createCli(api: string, io: Io, pollMs = 1_000) {
           io.out(`  attached ${file}; it goes with your next goal (${attached.length} file(s) so far)`);
         }
       } else if (cmd === "/list") {
-        for (const t of await call<Task[]>("/tasks?limit=10")) io.out(`  ${String(t.taskId).padStart(5)}  ${t.status.padEnd(16)} ${cut(t.goal, 60)}`);
+        for (const t of await call<Task[]>(`/tasks?limit=${args[0] === "short" ? 5 : 10}`)) io.out(`  ${String(t.taskId).padStart(5)}  ${t.status.padEnd(16)} ${cut(t.goal, 60)}`);
       } else if (cmd === "/show" && id) {
         const task = await call<Task>(`/tasks/${id}`);
         io.out(`task ${id} · ${task.status} · ${task.tokensUsed} tokens · ${task.goal}${task.failureReason ? `\n  ✗ ${task.failureReason}` : ""}`);
@@ -114,6 +116,13 @@ export function createCli(api: string, io: Io, pollMs = 1_000) {
       } else if (cmd === "/watch" && id) await watch(id, signal);
       else if ((cmd === "/approve" || cmd === "/reject") && id) {
         await decideTask(id, cmd === "/approve");
+        await watch(id, signal);
+      } else if (cmd === "/cancel" && id) {
+        await call(`/tasks/${id}/cancel`, { by: userInfo().username });
+        io.out(`  cancelled task ${id}`);
+      } else if (cmd === "/resume" && id) {
+        await call(`/tasks/${id}/resume`, {});
+        io.out(`  task ${id} resumed: saved steps replay for free, then it carries on`);
         await watch(id, signal);
       } else if (cmd.startsWith("/")) io.out(`unknown command ${cmd}; /help lists them`);
       else {
@@ -139,7 +148,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   rl.on("SIGINT", () => (watching ? watching.abort() : rl.close())); // Ctrl-C: stop watching, or quit at the prompt
   rl.on("close", () => process.exit(0)); // Ctrl-C / Ctrl-D at the prompt: the pending question never settles, so leave cleanly
   const cli = createCli(process.env.PHOENIX_API ?? "http://localhost:8000", { out: (l) => console.log(l), ask: (q) => rl.question(q) });
-  console.log("Phoenix. Type a goal, or /help.");
+  console.log("Phoenix. Type a goal, or /help. Recent tasks:");
+  await cli.handle("/list short");
   for (;;) {
     const line = await rl.question("phoenix> ").catch(() => null); // null: Ctrl-D or closed
     if (line === null) break;

@@ -5,7 +5,7 @@ import { z } from "zod";
 import { config } from "./config.js"; // validates the environment before anything starts
 import { pool } from "./db.js";
 import { log } from "./log.js";
-import { createTask, decide, getTask, listOutbox, listSteps, listTasks, stuckDeliveries, stuckTasks } from "./queries.js";
+import { cancelTask, createTask, decide, getTask, listOutbox, listSteps, listTasks, resumeTask, stuckDeliveries, stuckTasks } from "./queries.js";
 import { CURRENT_WORKFLOW_VERSION } from "./workflows.js";
 
 // LLD §8. The API writes only `tasks` (and later `decisions`), never `events` or `outbox`.
@@ -69,6 +69,24 @@ export function buildApi(db: pg.Pool = pool) {
       return { taskId: id, status };
     });
   }
+
+  // PHX-081: stop a task, or run a cancelled / failed one again (409 when the status doesn't allow it).
+  app.post<{ Params: { id: string }; Body: { by?: string } }>("/tasks/:id/cancel", async (req, reply) => {
+    const id = parse(TaskId, req.params.id, reply);
+    if (id === undefined) return reply;
+    const task = await getTask(id, db);
+    if (!task) return reply.code(404).send({ error: `no task ${id}` });
+    const status = await cancelTask(id, req.body?.by || "someone", db);
+    return status ? { taskId: id, status } : reply.code(409).send({ error: `task ${id} is ${task.status}: nothing to cancel` });
+  });
+  app.post<{ Params: { id: string } }>("/tasks/:id/resume", async (req, reply) => {
+    const id = parse(TaskId, req.params.id, reply);
+    if (id === undefined) return reply;
+    const task = await getTask(id, db);
+    if (!task) return reply.code(404).send({ error: `no task ${id}` });
+    const status = await resumeTask(id, db);
+    return status ? { taskId: id, status } : reply.code(409).send({ error: `task ${id} is ${task.status}: only CANCELLED or FAILED tasks resume` });
+  });
 
   // L5 alerts (LLD §12): a monitor polls this; two empty lists = healthy.
   app.get("/alerts", async () => ({

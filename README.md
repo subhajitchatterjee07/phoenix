@@ -179,6 +179,7 @@ npm run chaos:p7b        # kill the tools server mid-call, then the worker
 | GET | `/tasks/:id/steps` | Every saved step: type, status, result or error, attempts, tokens |
 | GET | `/tasks/:id/outbox` | Delivery status of the task's emails |
 | POST | `/tasks/:id/steps/:step/approve` · `/reject` | Decide a waiting approval (decision + status in one transaction; a double click gets `409`) |
+| POST | `/tasks/:id/cancel` · `/resume` | Stop a task (its worker lets go within a heartbeat); run a cancelled or failed one again, replaying its saved steps for free |
 | GET | `/alerts` | Tasks with no progress for 20 min, emails pending for 10 min |
 
 ## Engineering practice
