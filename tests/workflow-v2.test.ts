@@ -38,11 +38,11 @@ it("plans (step 1), then runs the plan: one summary per source, then the report,
   expect((await loadEvent(task.taskId, 5, db))?.result).toBe(report);
 });
 
-it("an invalid plan fails the task naming the problem; only the planner call was paid", async () => {
-  await fake.inject({ method: "POST", url: "/plan", payload: [{ id: "s", type: "web_search", args: { query: "fees" } }] });
+it("an invalid plan (an unknown step type) fails the task naming the problem; only the planner call was paid", async () => {
+  await fake.inject({ method: "POST", url: "/plan", payload: [{ id: "s", type: "teleport", args: { to: "Pune" } }] });
   const run = runTaskV2(ctx(), task, llm);
   await expect(run).rejects.toBeInstanceOf(TaskFailed); // the worker ends the task FAILED with this reason
-  await expect(run).rejects.toThrow(/unknown step type "web_search"/);
+  await expect(run).rejects.toThrow(/unknown step type "teleport"/);
   expect(await types()).toEqual(["make_plan"]);
 });
 

@@ -5,7 +5,7 @@ import type { ChatMessage, LlmCall, LlmReply } from "./tools/llm.js";
 import { web as defaultWeb } from "./tools/web.js";
 
 export type Llm = { chat(messages: ChatMessage[], call: LlmCall): Promise<LlmReply> };
-export type Deps = { llm: Llm; goal: string; web?: Pick<typeof defaultWeb, "fetchPage"> };
+export type Deps = { llm: Llm; goal: string; web?: Pick<typeof defaultWeb, "fetchPage" | "search"> };
 type Args<T extends StepType> = z.infer<(typeof REGISTRY)[T]["args"]>;
 
 const LLM = { provider: "llm" }; // every LLM step shares the provider's cool-down (H5)
@@ -15,6 +15,8 @@ const ask = (llm: Llm, ctx: StepContext, meta: StepMeta, system: string, user: s
 
 /** How each registry type runs, as a step (LLD §6.1). Workflow v2's interpreter calls these. */
 export const RUNNERS: { [T in StepType]: (ctx: StepContext, args: Args<T>, deps: Deps) => Promise<StepResult<unknown>> } = {
+  web_search: (ctx, args, { web = defaultWeb }) =>
+    step(ctx, "web_search", args, async (a, m) => ({ value: await web.search(a.query, m.signal) })), // saved: replay won't re-search
   fetch_page: (ctx, args, { web = defaultWeb }) =>
     step(ctx, "fetch_page", args, async (a, m) => ({ value: await web.fetchPage(a.url, m.signal) })),
   llm_summarize: (ctx, args, { llm }) =>

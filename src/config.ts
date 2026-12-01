@@ -49,6 +49,7 @@ const ConfigSchema = z.object({
   // the fake web server (local and in compose). The open web means listing hosts explicitly.
   WEB_ALLOWED_HOSTS: z.string().default("localhost:9003,fake-web:9003"),
   WEB_TIMEOUT_MS: positiveInt().default(10_000),
+  WEB_SEARCH_URL: z.url().default("http://localhost:9003/search"), // PHX-077: the fake's search
   MCP_TOOLS_URL: z.url().default("http://phoenix-tools:8100/mcp"),
   MCP_ALLOWLIST: allowlist.default({
     "phoenix-tools": ["calculate", "analyze_table", "describe_stats", "query_analytics"],

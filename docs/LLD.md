@@ -548,6 +548,7 @@ Every value is an environment variable of the same name, validated at boot by `s
 | `LLM_BASE_URL` / `LLM_API_KEY` / `LLM_MODEL` | the fake: `http://localhost:9001/v1` / `fake` / `fake` (compose: `http://fake-llm:9001/v1`). Real: `https://openrouter.ai/api/v1` / your key / e.g. `deepseek/deepseek-chat` |
 | `MCP_TOOLS_URL` | `http://phoenix-tools:8100/mcp` |
 | `MCP_ALLOWLIST` | `{ "phoenix-tools": ["calculate","analyze_table","describe_stats","query_analytics"] }` |
+| `WEB_SEARCH_URL` | `http://localhost:9003/search` (compose: `http://fake-web:9003/search`): the search engine `web_search` calls (operator config, not plan-chosen) |
 | `WEB_ALLOWED_HOSTS` / `WEB_TIMEOUT_MS` | `localhost:9003,fake-web:9003` / 10000: the only host:port pairs `fetch_page` may fetch (SSRF guard, D-52); redirects are never followed |
 | `CRASH_AT` | unset. Chaos tests only: one of `between_event_and_outbox`, `after_outbox_commit`, `after_send_before_sent` (an unknown name fails at boot) |
 

@@ -12,13 +12,15 @@ POST /tasks
 ```
 
 ## Plan (step 1's saved result)
+This exact plan runs end to end on the fakes (`tests/web-plan.test.ts`, PHX-077). `web_search` returns
+`{ query, results, topUrl }`, so `$search.topUrl` is the first result's URL.
 ```json
 [
   { "forEach": "$input.schools", "as": "school", "do": [
     { "id": "search", "type": "web_search",
       "args": { "query": "{{school.name}} {{school.city}} school fees" } },
     { "id": "page",   "type": "fetch_page",    "args": { "url": "$search.topUrl" } },
-    { "id": "fees",   "type": "llm_summarize", "args": { "textRef": "$page", "focus": "annual fees in INR" } }
+    { "id": "fees",   "type": "llm_summarize", "args": { "text": "$page", "focus": "annual fees in INR" } }
   ]},
   { "id": "report", "type": "write_report", "args": { "from": "$fees[*]" } }
 ]

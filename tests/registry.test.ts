@@ -4,6 +4,7 @@ import { REGISTRY, STEP_TYPES, type StepType } from "../src/registry.js";
 // One valid and one invalid args example per step type. Record<StepType, ...> makes the
 // compiler refuse a new registry entry that has no examples here.
 const EXAMPLES: Record<StepType, { valid: object; invalid: object; why: RegExp }> = {
+  web_search: { valid: { query: "St. Mary's Pune school fees" }, invalid: { query: "" }, why: /query/ },
   fetch_page: { valid: { url: "http://fake-web:9003/schools/st-marys" }, invalid: { url: "not a url" }, why: /url/ },
   llm_summarize: { valid: { text: "page text", focus: "annual fees" }, invalid: { text: "", focus: "fees" }, why: /text/ },
   write_report: { valid: { from: ["summary 1", "summary 2"] }, invalid: { from: [] }, why: /from/ },
@@ -28,5 +29,5 @@ it("only send_email has a side effect (its outbox row is written with the event,
 });
 
 it("holds only types that can run today; later phases add theirs", () => {
-  expect(STEP_TYPES).toEqual(["fetch_page", "llm_summarize", "write_report", "request_approval", "send_email"]);
+  expect(STEP_TYPES).toEqual(["web_search", "fetch_page", "llm_summarize", "write_report", "request_approval", "send_email"]);
 });

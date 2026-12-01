@@ -463,3 +463,12 @@ them as not done (extra rule, extra write per step). Visibility comes from logs/
   stable page from any path, lets you set pages, and has 404 / redirect / fault knobs. Page
   text is tags stripped and capped at 20,000 characters (under the 64 KB limit). A failed
   fetch degrades like a summary (D-48 extended): one dead link shouldn't fail the task.
+- web_search (PHX-077, 1 Dec 2026). `web_search { query }` → `{ query, results (≤ 5), topUrl }`,
+  matching PLAN_FORMAT's `$search.topUrl`. The engine is operator config (`WEB_SEARCH_URL`,
+  default: the fake web server's `/search`), not chosen by the plan, so it needs no allowlist;
+  the URLs it returns still go through `fetch_page`'s allowlist. The fake's results link to its
+  own pages, built from the request's Host, so a worker that searched via `fake-web:9003` can
+  fetch them. No results is permanent, and it degrades like a fetch. Replay returns the
+  **saved** results even after the engine's answer changes, with 0 new searches or fetches
+  (tested). PLAN_FORMAT's example plan now runs end to end as written; its old arg names
+  (`textRef`) were fixed to the registry's (`text`).
