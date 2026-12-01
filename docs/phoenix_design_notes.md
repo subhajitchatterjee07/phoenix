@@ -489,3 +489,12 @@ them as not done (extra rule, extra write per step). Visibility comes from logs/
   unknown tools as tool *error results* (checked live against phoenix-tools), so the branch was
   deleted. A server that did send such a protocol error would be retried, then saved as ERROR.
   No `MCP_TIMEOUT_MS`: the SDK's 60 s default bounds a call, and nobody needs to tune it yet.
+- Tool steps (PHX-058, 1 Dec 2026). PHX-056 (analyze_table, describe_stats) dropped (your
+  call): `calculate` alone proves tools as durable steps, and pandas would add ~100 MB. So
+  `analyze_data` is gone too, and the default `MCP_ALLOWLIST` is just `phoenix-tools: [calculate]`.
+  New registry types: `calculate { expression }` (→ phoenix-tools) and `mcp_tool { server, tool,
+  input }` (any allowlisted read-only tool). Both are saved steps and, like fetches, degrade on
+  a permanent failure (D-48). Found while building it: `write_report.from` only took strings,
+  so a calculated number (or an mcp_tool object) couldn't reach a report. It now takes any
+  values and JSON-encodes non-strings in the prompt; the "every input failed" check had to
+  learn that inputs may not be strings (a test caught the crash).
