@@ -447,6 +447,11 @@ The v1 workflow keeps its own step args (it is pinned, §12); the registry is fo
 ```ts
 async function runTask(ctx: StepContext) {
   const plan = await step(ctx, "make_plan", { goal: ctx.goal }, makePlan);  // step 1: LLM → Plan
+  // As built (PHX-084, D-60): make_plan validates each reply inside the step. An invalid plan is
+  // sent back with the validator's reason ("That plan was rejected: …"), up to PLAN_CORRECTIONS = 2
+  // times, so only a valid plan is saved as step 1 (tokens summed). Still invalid → the last plan is
+  // saved and validatePlan fails the task. POST /tasks/:id/replan runs a finished task again as a
+  // NEW task (same goal, input, limits), planned afresh; the old task is never changed.
   validatePlan(plan);              // zod: Plan + each item's args against REGISTRY[type].args
   for (const item of plan) await runRegisteredStep(ctx, item);              // each is a step()
 }
@@ -524,6 +529,7 @@ while (true) {
 | GET | `/tasks/:id` | status, failureReason, tokensUsed |
 | POST | `/tasks/:id/cancel` | PHX-081: `{ by? }`; PENDING / RUNNING / WAITING_APPROVAL → **CANCELLED** (`failure_reason` "cancelled by …"); else 409. A RUNNING worker isn't told: its next renew / save is refused (they require RUNNING), so it drops the task (rule 5) |
 | POST | `/tasks/:id/resume` | PHX-081: CANCELLED / FAILED → PENDING (owner, lease, reason cleared); else 409. A worker claims it with a new token and replays: saved steps aren't redone |
+| POST | `/tasks/:id/replan` | PHX-084: a DONE / FAILED / CANCELLED task runs again as a **new** PENDING task (same goal, input, max_steps, token_budget; current workflow version) → `201 { taskId }`; else 409 |
 | GET | `/tasks/:id/steps` | events rows in step order: `stepId, stepType, status, result, error, attempts, tokens, createdAt` |
 | GET | `/tasks/:id/outbox` | delivery status of side effects: `stepId, kind, guarantee, recipient, status, attempts, lastError, nextAttemptAt, sentAt` (no payload) |
 | POST | `/tasks/:id/steps/:step/approve` | §5.7 with APPROVED → `200` or `409` |

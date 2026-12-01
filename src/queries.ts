@@ -185,6 +185,21 @@ export async function createTask(t: NewTask, db: Pick<pg.Pool, "query"> = pool):
   return rows[0]!.taskId;
 }
 
+/**
+ * PHX-084: run a finished task again as a NEW task (same goal, input and limits), planned afresh.
+ * The old task stays as it was: history is never rewritten. null = not finished.
+ */
+export async function replanTask(taskId: number, workflowVersion: number, db: Pick<pg.Pool, "query"> = pool): Promise<number | null> {
+  const { rows } = await db.query<{ taskId: number }>(
+    `INSERT INTO tasks (goal, input, max_steps, token_budget, workflow_version)
+     SELECT goal, input, max_steps, token_budget, $2 FROM tasks
+     WHERE task_id = $1 AND status IN ('DONE', 'FAILED', 'CANCELLED')
+     RETURNING task_id AS "taskId"`,
+    [taskId, workflowVersion],
+  );
+  return rows[0]?.taskId ?? null;
+}
+
 /** LLD §8 GET /tasks/:id, or null if there is no such task. */
 export async function getTask(taskId: number, db: Pick<pg.Pool, "query"> = pool): Promise<TaskView | null> {
   const { rows } = await db.query<TaskView>(
