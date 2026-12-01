@@ -511,3 +511,88 @@ them as not done (extra rule, extra write per step). Visibility comes from logs/
   of referencing the `calculate` steps, which validation can't detect; (2) it wrapped `$id[*]` in
   an extra list, which only works because `write_report.from` accepts any values since PHX-058.
   Releases now get an annotated tag and a GitHub Release page (CONTRIBUTING).
+- Terminal chat (PHX-078, 1 Dec 2026, post-v1.0). Nobody would use Phoenix through hand-written
+  curl JSON. Decided (your call): an interactive REPL, `npm run phoenix` (`src/cli.ts`), over
+  the REST API: a client like curl, so "boxes coordinate only through Postgres" is untouched.
+  A typed line is the goal; `/attach` files become `input.sources` for the next goal only.
+  It polls the task, then its steps (in that order, so a DONE task's steps are all there),
+  printing the plan and each step; the last report in full. An approval is a y/n question;
+  Enter leaves it parked (a default "no" would fail the task by accident). Ctrl-C stops
+  watching, never the task. Needed one API addition, `GET /tasks?limit=` (newest first) for
+  `/list`. No new dependencies (readline, fetch).
+- fetch_page on the open web (PHX-079, 1 Dec 2026, closes B-59). Decided (your call): any public
+  site, safely. Rules: hosts in WEB_ALLOWED_HOSTS stay trusted (the fake web is private). Any
+  other host: http(s), port 80/443, and every IP it resolves to must be public (no loopback,
+  private, link-local / metadata, CGNAT, multicast, reserved; IPv4-mapped IPv6 counts as IPv4).
+  The check runs INSIDE the connection's `lookup` hook (node:http), so the IP checked is the IP
+  connected to: no DNS-rebinding gap. Node skips `lookup` for an IP literal, so literals are
+  checked before the request (found on review; `http://169.254.169.254/` would have got through).
+  Redirects are now followed by hand (≤ 5), each hop a new request through the same checks.
+  Reads ≤ 2 MB; text types only. Known limit: the text extraction is still tag stripping, so
+  menus and navigation come along (a readability extractor is a later improvement).
+- Live search on Tavily (PHX-080, 1 Dec 2026). Decided (your call): Phoenix only, through Tavily's
+  REST API (the setup file's "Path B"); nothing installed on the machine or into Claude Code.
+  `WEB_SEARCH=fake|tavily` (default fake, so tests and chaos stay offline and free). Keyless
+  by default (verified live: Tavily allows rate-limited keyless search), `TAVILY_API_KEY`
+  optional. Results are mapped to `{ title, url }`, so the step's saved shape, PLAN_FORMAT's
+  `$search.topUrl` and replay are unchanged. Known limit: page text keeps HTML entities
+  (`&nbsp;`) and menus; a proper extractor (or Tavily's extract) is a later improvement.
+- First live run with real search (D-57, 1 Dec 2026, on PHX-080). DeepSeek planned
+  `web_search → llm_summarize($search_orcl)`, summarising the search RESULT (an object), not a
+  fetched page; `llm_summarize.text` only took strings, so the task FAILED after 3 searches.
+  Fix, as D-54 did for reports: `text` takes any non-empty value, JSON-encoded for the model.
+  And Tavily's `content` (a relevant extract) is now kept as a ≤ 500-char `snippet` per result,
+  so summarising search results has facts in it, not just titles. Also: Ctrl-C / Ctrl-D at the
+  REPL prompt left a pending readline question, so Node exited with code 13 and an "unsettled
+  top-level await" warning; the REPL now exits cleanly on close.
+- Cancel and resume (PHX-081, 1 Dec 2026, D-58). Decided (your call): a new status, CANCELLED
+  (migration 004), not FAILED-with-a-reason, so cancelled and broken tasks stay distinct. Cancel:
+  PENDING / RUNNING / WAITING_APPROVAL → CANCELLED. The running worker needs no new signal: renew
+  and every guarded save require status RUNNING, so its next heartbeat fails, the abort signal
+  fires, and it drops the task (rule 5). Resume: CANCELLED / FAILED → PENDING; a worker claims it
+  with a new token and replays, so saved steps cost nothing. A FAILED task resumed under fixed
+  code continues past its old failure (1525 could). Cost of a cancel: at most the one call in
+  flight. The state-machine diagram (docs/Phoenix_Task_State_Machine.png) predates CANCELLED.
+  Also: seed.test now uses a throwaway DB (it burned one main-DB task id per test run).
+- Arrow-key picker (PHX-082, 1 Dec 2026, post-v1.0). Typing a task id was easy to get wrong: a
+  bare `1525` at the prompt became a new task whose goal was "1525" (task 1530). Decided (your
+  call): a picker like Claude Code's. In a terminal, `/list` shows a ↑/↓ menu of recent tasks,
+  then a menu of only the actions that task's status allows; each choice runs the existing
+  command (`/resume 1525`…), so there is one code path. Built on readline's own keypress events
+  (its handler is set aside while a menu is open, so keys don't echo); no new dependency. Piped
+  input and the startup list stay plain text.
+- A Codex-style TUI (PHX-083, 1 Dec 2026, D-59). The line-by-line chat looked like a log, and its
+  menus left stale copies behind whenever a row wrapped. Decided (your calls): a Codex-style
+  transcript, built on Ink (React for terminals, what Claude Code uses): the project's first UI
+  dependency (ink 8, react 19, ink-text-input; ink-testing-library for tests), pinned exactly.
+  Finished output (goal, each saved step as a readable line, the report) goes through Ink's
+  <Static>: printed once into scrollback, never redrawn. Only the live area redraws: spinner,
+  approval (y/n), the ctrl-t task switcher (an overlay, only when asked), the input box, a status
+  line. src/client.ts holds the API calls both front-ends share. The PHX-082 hand-rolled picker
+  is gone (the TUI replaced it); menuKey and actionsFor live on in the overlay. Piped input keeps
+  the plain chat. Known quirk: ink-text-input drops characters written faster than one render
+  (not reachable by typing; a paste is one chunk).
+- A rejected plan (PHX-084, 1 Dec 2026, D-60). Your task 1532 failed validation, and resuming it
+  could never help: resume replays the saved plan. Decided (your call): both.
+  (A) Self-correction inside make_plan: each reply is validated before the step returns; an invalid
+  plan goes back to the model with the validator's reason, up to 2 times; only a valid plan is
+  saved, so replay stays exact (the corrections are one step). (B) "Run it again":
+  POST /tasks/:id/replan copies goal, input and limits into a NEW task (any finished status, so it
+  also re-runs a DONE task for fresh data); the old task is untouched, so history isn't rewritten.
+  Also found while testing: ctrl-t's stray "t" was restored on a setTimeout, a race. Under load an
+  Enter could submit "t" as a goal (the flaky test showed a task "t"). Now undone in the same
+  keypress; a test checks no frame ever shows it.
+- Approval mode (PHX-085, 2 Dec 2026, D-61). Decided (your calls): per-task mode, `auto` (as
+  before; the API's default, so chaos, metrics and the README's curl stay unchanged) or `approve`
+  (the app's default; shift-tab switches). In approve mode: (1) the plan is reviewed: approve,
+  reject (fails the task), or CHANGES with a comment, which re-plans in the same task (the old plan
+  + feedback go back to the planner; the revised plan is a new saved step, reviewed again);
+  (2) steps that act (web_search, fetch_page, calculate, mcp_tool, send_email) ask first; "no"
+  SKIPS the step: its value becomes "not available (skipped by …)", the same path as a failed
+  fetch, and the task goes on. Migration 005: tasks.mode, tasks.waiting_for (what a parked task
+  asks, so the app can show it and decide() knows a rejected *step* means skip, not fail),
+  decisions.decision + CHANGES. Every review and gate is a request_approval step, so replay takes
+  the same turns. Auto mode is byte-for-byte the old path, so in-flight tasks need no new workflow
+  version. Also: README screenshots generated from the real app (`npm run screenshots`) with task
+  1533's saved steps as the fixture, rendered to SVG; checked in headless Chrome (ImageMagick and
+  cairosvg mis-render tspans and font lists, which is a renderer problem, not the SVG).

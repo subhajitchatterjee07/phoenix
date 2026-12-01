@@ -26,7 +26,7 @@ it("three migrators starting together apply each migration exactly once", async 
   for (const c of clients) await c.connect();
   try {
     const results = await Promise.all(clients.map((c) => migrate(c)));
-    expect(results.flat()).toEqual(["001_init.sql", "002_provider_cooldown.sql", "003_workflow_version.sql"]);
+    expect(results.flat()).toEqual(["001_init.sql", "002_provider_cooldown.sql", "003_workflow_version.sql", "004_cancelled.sql", "005_approval_mode.sql"]);
 
     const { rows } = await clients[0]!.query<{ tablename: string }>(
       "SELECT tablename FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename");

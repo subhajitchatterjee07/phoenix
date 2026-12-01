@@ -129,6 +129,31 @@ curl -s localhost:8000/tasks/1/steps/6/approve -H 'content-type: application/jso
 curl -s localhost:8000/tasks/1/outbox           # the email: PENDING → SENT
 ```
 
+### Or just talk to it in the terminal
+
+`npm run phoenix` opens a Codex-style terminal app: type a goal, and the plan and each step appear
+once as they're saved (a spinner shows the step in flight), then the report. Here is a real run
+(DeepSeek, live web search) of *"Tell me about the top 10 companies in India … good to invest for 1 year"*:
+
+<img src="docs/screenshots/tui-run.svg" alt="The Phoenix terminal app after a finished task: the plan, three web searches, a Wikipedia page read, three summaries, then the full report with a top-10 table, and 'done · 9 steps · 14,790 tokens'." width="760">
+
+**Approval mode** (the app's default; **shift-tab** switches to auto) shows you the plan first:
+approve it, reject it, or press **c** and say what to change, and the planner revises it. Then every
+step that acts (a web search, a page read, a tool, an email) waits for your `y`; `n` skips it and
+the task carries on without it. Every decision is a saved step, so a crash replays the same path.
+
+<img src="docs/screenshots/tui-plan-review.svg" alt="Approval mode: the same goal's eight-step plan listed for review, with 'Run this plan? y approve · n reject · c suggest changes · esc decide later'." width="760">
+
+**ctrl-t** lists your tasks: pick one with ↑/↓ and Enter, then show, watch, resume, run again,
+cancel, approve or reject it, whichever its status allows. **esc** only stops watching: the task
+keeps running on the workers, even if you quit. `/attach <files>` sends files as the next goal's
+sources. (Scripts and piped input get a plain line-by-line chat instead.) The screenshots are
+generated from the app itself by `npm run screenshots`.
+
+**Live web search.** `web_search` uses a fake search engine by default. Add `WEB_SEARCH=tavily` to `.env`
+for real results from [Tavily](https://tavily.com) (keyless and rate-limited; add `TAVILY_API_KEY` for
+more), and `fetch_page` reads any public page (private and internal addresses are refused).
+
 By default everything runs against a **fake LLM** and a **fake email server** (free,
 deterministic, with fault injection). To use a real model, set `LLM_BASE_URL`, `LLM_API_KEY`
 and `LLM_MODEL` (any OpenRouter / OpenAI-compatible endpoint).
@@ -136,7 +161,7 @@ and `LLM_MODEL` (any OpenRouter / OpenAI-compatible endpoint).
 ### Break it yourself
 
 ```bash
-npm test                 # 272 unit tests (and 14 pytest tests in tools-server/)
+npm test                 # 325 unit tests (and 14 pytest tests in tools-server/)
 npm run chaos:p2         # kill -9 a worker 20 times during one task
 npm run chaos:p5         # kill one worker, freeze another for 60 s
 npm run chaos:p6         # restart everything while a task waits for approval
@@ -148,10 +173,12 @@ npm run chaos:p7b        # kill the tools server mid-call, then the worker
 | Method | Path | Does |
 |---|---|---|
 | POST | `/tasks` | Create a task; `input` is validated against the workflow's schema → `201 { taskId }` |
+| GET | `/tasks?limit=10` | Recent tasks, newest first |
 | GET | `/tasks/:id` | Status, failure reason, tokens used |
 | GET | `/tasks/:id/steps` | Every saved step: type, status, result or error, attempts, tokens |
 | GET | `/tasks/:id/outbox` | Delivery status of the task's emails |
 | POST | `/tasks/:id/steps/:step/approve` · `/reject` | Decide a waiting approval (decision + status in one transaction; a double click gets `409`) |
+| POST | `/tasks/:id/cancel` · `/resume` | Stop a task (its worker lets go within a heartbeat); run a cancelled or failed one again, replaying its saved steps for free |
 | GET | `/alerts` | Tasks with no progress for 20 min, emails pending for 10 min |
 
 ## Engineering practice
@@ -162,7 +189,7 @@ Phoenix is built the way a team ships production software:
   low-level design (schema, state machines, every query) before code. Each gap the
   implementation exposed was decided explicitly and recorded:
   [`docs/phoenix_design_notes.md`](docs/phoenix_design_notes.md) holds the full decision log.
-- **Reviewed pull requests.** About 95 PRs, one ticket each (until #88, capped at 100 changed
+- **Reviewed pull requests.** About 110 PRs, one ticket each (until #88, capped at 100 changed
   lines by CI), each explaining *why*, the crash scenario it handles, and what went wrong
   on the way.
 - **Tests that can fail.** Every new test is checked by breaking the code it protects on purpose
@@ -171,7 +198,7 @@ Phoenix is built the way a team ships production software:
   6, 7 and 7b run in CI on every PR; Chaos 2 (5 minutes, 20 kills) runs before every release. Flaky
   tests are root-caused, not re-run until green.
 - **Releases.** `dev` is the integration branch; `main` only receives release PRs after the full
-  suite passes. Five releases: `v0.1.0` → `v1.0.0`.
+  suite passes. Six releases: `v0.1.0` → `v1.1.0`.
 
 ## Tech stack
 
@@ -179,7 +206,7 @@ TypeScript on Node 22 · Postgres 16 (the only queue, no broker) · Fastify · z
 logs) · vitest · Docker Compose · GitHub Actions · OpenAI-compatible LLM client (OpenRouter).
 
 ```
-src/        api.ts · worker.ts · dispatcher.ts · step.ts (replay engine) · heartbeat.ts
+src/        tui.tsx (the terminal app) · cli.ts · client.ts · api.ts · worker.ts · dispatcher.ts · step.ts (replay engine) · heartbeat.ts
             queries.ts (every SQL statement) · planner.ts · plan.ts (validation) · interpreter.ts
             resolve.ts · steps.ts (step runners) · registry.ts · workflows.ts (v1) · workflow-v2.ts
 tools-server/  server.py (Python MCP server: calculate) · test_server.py
@@ -197,6 +224,7 @@ migrations/ 001_init.sql · 002_provider_cooldown.sql · 003_workflow_version.sq
 | v0.3.0 | Leases, fencing tokens, atomic claim, a shared provider rate limit |
 | v0.4.0 | The REST API and human approvals |
 | v1.0.0 | Versioned workflows, JSON logs and alerts; the **LLM planner** (workflow v2: plan → validate → run, with loops and references); web steps (`web_search`, `fetch_page` with an SSRF allowlist); a Python MCP tools server (`calculate`, allowlisted `mcp_tool`); recovery metrics; tested on a real model |
+| v1.1.0 | A Codex-style **terminal app** (`npm run phoenix`, on Ink); **live web**: Tavily search and SSRF-safe fetching of any public page; **cancel and resume**; **run again** and a planner that corrects its own invalid plans; **approval mode** (review and revise the plan, OK or skip each step that acts) |
 
 Known limitations, tracked openly: no authentication on approve / reject yet; a task that hits
 the same bug on every attempt retries forever (a dead-letter state is planned); step results

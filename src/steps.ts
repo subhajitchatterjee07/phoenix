@@ -6,7 +6,10 @@ import { mcp as defaultMcp } from "./tools/mcp.js";
 import { web as defaultWeb } from "./tools/web.js";
 
 export type Llm = { chat(messages: ChatMessage[], call: LlmCall): Promise<LlmReply> };
-export type Deps = { llm: Llm; goal: string; web?: Pick<typeof defaultWeb, "fetchPage" | "search">; mcp?: Pick<typeof defaultMcp, "callTool"> };
+export type Deps = {
+  llm: Llm; goal: string; web?: Pick<typeof defaultWeb, "fetchPage" | "search">; mcp?: Pick<typeof defaultMcp, "callTool">;
+  gate?: ReadonlySet<string>; // approval mode: these step types wait for an OK (PHX-085)
+};
 type Args<T extends StepType> = z.infer<(typeof REGISTRY)[T]["args"]>;
 
 const LLM = { provider: "llm" }; // every LLM step shares the provider's cool-down (H5)
@@ -25,7 +28,7 @@ export const RUNNERS: { [T in StepType]: (ctx: StepContext, args: Args<T>, deps:
   mcp_tool: (ctx, args, { mcp = defaultMcp }) =>
     step(ctx, "mcp_tool", args, async (a, m) => ({ value: await mcp.callTool(a.server, a.tool, a.input, m.signal) })),
   llm_summarize: (ctx, args, { llm }) =>
-    step(ctx, "llm_summarize", args, (a, m) => ask(llm, ctx, m, `Summarise the text in two sentences. Focus on: ${a.focus}`, a.text), LLM),
+    step(ctx, "llm_summarize", args, (a, m) => ask(llm, ctx, m, `Summarise the text in two sentences. Focus on: ${a.focus}`, typeof a.text === "string" ? a.text : JSON.stringify(a.text)), LLM),
   write_report: (ctx, args, { llm, goal }) =>
     step(ctx, "write_report", args, (a, m) =>
       ask(llm, ctx, m, `Write a short report that answers: ${goal}`, a.from.map((s, i) => `Source ${i + 1}: ${typeof s === "string" ? s : JSON.stringify(s)}`).join("\n")), LLM),

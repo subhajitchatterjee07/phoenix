@@ -1,0 +1,246 @@
+{
+  "task": {
+    "taskId": 1533,
+    "goal": "new task : Tell me about the top 10 companies in India, do check current valuations and get me the names which should be good to invest for a period of 1 year",
+    "status": "DONE",
+    "failureReason": null,
+    "tokensUsed": 14790
+  },
+  "steps": [
+    {
+      "stepId": 1,
+      "stepType": "make_plan",
+      "status": "OK",
+      "result": [
+        {
+          "id": "search_top10",
+          "args": {
+            "query": "top 10 largest companies in India by market capitalization 2025"
+          },
+          "type": "web_search"
+        },
+        {
+          "id": "search_valuation",
+          "args": {
+            "query": "Nifty 50 top 10 companies PE ratio PB ratio valuation 2025"
+          },
+          "type": "web_search"
+        },
+        {
+          "id": "search_outlook",
+          "args": {
+            "query": "best Indian large cap stocks to buy for 1 year 2026 analyst recommendations"
+          },
+          "type": "web_search"
+        },
+        {
+          "id": "fetch_wiki",
+          "args": {
+            "url": "https://en.wikipedia.org/wiki/List_of_largest_companies_in_India"
+          },
+          "type": "fetch_page"
+        },
+        {
+          "id": "extract_top10",
+          "args": {
+            "text": [
+              "$search_top10",
+              "$fetch_wiki"
+            ],
+            "focus": "List the top 10 Indian companies by market capitalization, including sector and latest market cap value."
+          },
+          "type": "llm_summarize"
+        },
+        {
+          "id": "extract_valuations",
+          "args": {
+            "text": [
+              "$search_valuation",
+              "$search_outlook"
+            ],
+            "focus": "Extract current valuation metrics (PE, PB, dividend yield) and 1-year outlook/analyst views for top Indian large-cap companies."
+          },
+          "type": "llm_summarize"
+        },
+        {
+          "id": "final_recommendation",
+          "args": {
+            "text": [
+              "$extract_top10",
+              "$extract_valuations"
+            ],
+            "focus": "Recommend which of the top 10 Indian companies are good to invest in for a 1-year horizon, with reasoning based on valuation and outlook."
+          },
+          "type": "llm_summarize"
+        },
+        {
+          "id": "report",
+          "args": {
+            "from": [
+              "$extract_top10",
+              "$extract_valuations",
+              "$final_recommendation"
+            ]
+          },
+          "type": "write_report"
+        }
+      ],
+      "error": null,
+      "tokens": 2183
+    },
+    {
+      "stepId": 2,
+      "stepType": "web_search",
+      "status": "OK",
+      "result": {
+        "query": "top 10 largest companies in India by market capitalization 2025",
+        "topUrl": "https://www.scribd.com/document/899680231/Top-Indian-Companies-June-2025",
+        "results": [
+          {
+            "url": "https://www.scribd.com/document/899680231/Top-Indian-Companies-June-2025",
+            "title": "Top 10 Indian Companies by Market Cap | PDF",
+            "snippet": "As of June 2025, the top Indian company by market capitalization is Reliance Industries Ltd. with INR 19.22 lakh crore, followed by Tata Consultancy Services (TCS) at INR 12.19 lakh crore and HDFC Bank at INR 11.29 lakh crore. Other notable companies include ICICI Bank, Hindustan Unilever Ltd., and Infosys Ltd., each with significant market caps in their respective sectors.\n\nTop 10 Indian Companies by Market Cap"
+          },
+          {
+            "url": "https://currentaffairs.adda247.com/largest-company-in-india/amp",
+            "title": "Top-10 Largest Companies in the World by 2025, Check the List",
+            "snippet": "|  |  |  |  |\n ---  --- |\n| LARGEST COMPANIES IN INDIA 2025 | | | |\n| Rank | Company | Sector | Market Capitalization (in INR, Lakh, Crore) |\n| 1. | Reliance Industries | Oil Exploration and Production | 17.97 |\n| 2. | TATA Consultancy Services | Information Technology | 13.96 |\n| 3. | HDFC Bank | Banking | 10.86 |\n| 4. | ICICI Bank | Banking | 7.21 |\n| 5. | Infosys | Information Technology | 6.81 |\n| 6. | Bharti Airtel | Telecommunications | 6.50 |\n| 7. | ITC | Consumer Goods | 5.73 | [...] ## "
+          },
+          {
+            "url": "https://www.thedailyjagran.com/trending/top-10-richest-companies-in-india-by-market-cap-in-2025-reliance-industries-hdfc-bank-tata-consultancy-and-others-10241213",
+            "title": "Top 10 Richest Companies In India By Market Cap In 2025 Reliance Industries HDFC Bank Tata Consultancy And Others",
+            "snippet": "|  |  |  |  |\n------|\n| Rank | Companies | Market Capitalization | Type Of Companies |\n| 1\\. | Reliance Industries | 18.87 lakh crore | Oil, IT, Network |\n| 2\\. | HDFC bank | 14.69 lakh crore | Banking |\n| 3\\. | Tata Consultancy | 12.41 lakh crore | IT |\n| 4\\. | Bharti Airtel | 10.57 lakh crore | Telecommunications |\n| 5\\. | ICICI Bank | 10.14 lakh crore | Banking |\n| 6\\. | State Bank Of India | 7.2 lakh crore | IT |\n| 7\\. | Infosys | 6.19 lakh crore | Banking | [...] Source: Forbes India\n\n## 1."
+          },
+          {
+            "url": "https://factodata.com/top-indian-companies-by-market-capitalization-in-2025",
+            "title": "Top Indian companies by market capitalization in 2025 - FactoData",
+            "snippet": "Market Cap: $65 billion\n Industry: FMCG\n Headquarter: Mumbai\n\n#### 9. Life Insurance Corporation of India(LIC)\n\n Market Cap: $65 billion\n Industry: Insurance\n Headquarter: New Delhi\n\n#### 10. ITC\n\n Market Cap: $65 billion\n Industry:  Tobacco & FMCG\n Headquarter: Kolkata\n\nHCL technologies, L&T, Bajaj Finance, Sun Pharma, Mahindra and Mahindra, Maruti Suzuki, Kotak bank, Ultra tech Cement, Axis Bank and ONGC are next 10 biggest companies by Market Capitalization. [...] #### 4. Bharti Airtel\n\n Mark"
+          },
+          {
+            "url": "https://www.threads.com/@jbgkstudy/post/DSUuGQLk5JG/top-largest-indian-companies-by-market-capitalization-as-of-dec-reliance",
+            "title": "🇮🇳 Top 12 Largest Indian Companies by Market Capitalization 📅 (As of 16 Dec 2025) 1. Reliance Industries — $254.18 B 2. HDFC Bank — $208.91 B 3. Bharti Airtel — $164.55 B 4. Tata Consultancy Services (TCS) — $144.92 B 5. ICICI Bank — $128.92 B 6. State Bank of India (SBI) — $118.05 B 7. Bajaj Finance — $90.88 B 8. Infosys — $83.15 B 9. Hindustan Unilever (HUL) — $76.12 B 10. Life Insurance Corporation of India (LIC) — $76.29 B 11. Larsen & Toubro (L&T) — $75.26 B 12. ITC Limited — $70.32 B",
+            "snippet": "1. Reliance Industries — $254.18 B 2. HDFC Bank — $208.91 B 3. Bharti Airtel — $164.55 B 4. Tata Consultancy Services (TCS) — $144.92 B 5. ICICI Bank — $128.92 B 6. State Bank of India (SBI) — $118.05 B 7. Bajaj Finance — $90.88 B 8. Infosys — $83.15 B 9. Hindustan Unilever (HUL) — $76.12 B 10. Life Insurance Corporation of India (LIC) — $76.29 B 11. Larsen & Toubro (L&T) — $75.26 B 12. ITC Limited — $70.32 B\n\nAI content [...] Home\n\nNew thread\n\nSearch\n\nMessages\n\nActivity\n\nProfile\n\nInsights\n\nLog "
+          }
+        ]
+      },
+      "error": null,
+      "tokens": 0
+    },
+    {
+      "stepId": 3,
+      "stepType": "web_search",
+      "status": "OK",
+      "result": {
+        "query": "Nifty 50 top 10 companies PE ratio PB ratio valuation 2025",
+        "topUrl": "https://www.screener.in/company/NIFTY",
+        "results": [
+          {
+            "url": "https://www.screener.in/company/NIFTY",
+            "title": "Nifty 50 value and PE ratio | Constituents of Nifty 50 - Screener",
+            "snippet": "10\\. Hind. Unilever 2,17645.25,06,7151.88%2,7967%18,22614%28%\n\n11\\. Infosys 1,17715.14,77,6204.08%7,8386%49,24411%40%\n\n12\\. Sun Pharma.Inds. 1,91337.74,63,5120.84%1,995-11%16,19912%21%\n\n13\\. Axis Bank 1,41014.64,38,7860.07%7,66639%38,08718%6%\n\n14\\. Maruti Suzuki 13,60032.04,30,0631.03%2,466-26%53,35626%19%\n\n15\\. Adani Ports 1,86830.94,27,7500.40%3,68217%11,34024%14% [...] [add key points]\n\n- Market Cap ₹ 2,08,55,321 Cr.\n- Current Price ₹ 25,893\n- High / Low ₹ 26,373 / 22,180\n- P/E 20.9\n- Price t"
+          },
+          {
+            "url": "https://www.tickertape.in/blog/pe-ratio-of-nifty-50-stocks",
+            "title": "PE Ratio of Nifty 50 Stocks in India on NSE (2025) - Blog by Tickertape",
+            "snippet": "Note: These smallcases are mentioned only for educational purposes and are not meant to be recommendatory. Investors must conduct their own research and consult a financial expert before making any investment decisions.\n\n## Top 10 Nifty 50 Stocks Based on 1Y Return [...] When the Nifty 50 PE ratio rises above its historical average, it may suggest overvaluation of the Nifty market, indicating that investors are paying a premium for the best low P/E ratio stocks. Conversely, a lower PE ratio coul"
+          },
+          {
+            "url": "https://www.scribd.com/document/955884986/PE-Ratio-of-Nifty-50-Stocks-in-India-on-NSE-2025-Blog-by-Tickertape",
+            "title": "Nifty 50 Stocks PE Ratio 2025 Guide | PDF | Price–Earnings Ratio | Investing",
+            "snippet": "The document discusses the PE ratio of Nifty 50 stocks in India, explaining its importance for investors in assessing stock valuation relative to earnings. It provides a list of Nifty 50 stocks sorted by their PE ratios, along with insights on smallcases as an investment strategy. Additionally, it defines the Nifty 50 index and the significance of the PE ratio in stock market analysis.\n\nNifty 50 Stocks PE Ratio 2025 Guide"
+          },
+          {
+            "url": "https://www.samco.in/knowledge-center/articles/nifty-50-pe-ratio",
+            "title": "Analysing Nifty 50 PE Ratio – Nifty PE Ratio Chart, Price To Book & Dividend Yield",
+            "snippet": "Nifty 50 PE Ratio Formula = Total Free Float Market Capitalisation of all 50 companies / Total Free Float Profit after Tax (PAT) of last four quarters of all 50 companies.\n\nFrom April 2021, Consolidated earnings is used to calculate Nifty PE ratio instead of standalone earnings.\n\n1. What is the ideal Nifty Price to Book Value ratio?\n\nNifty price to book value ratio shows how much you are paying for the assets of the 50 nifty companies. A good nifty PB ratio is between 3 and 3.50. [...] For examp"
+          },
+          {
+            "url": "https://niftyperatio.com/nifty-pe-ratio",
+            "title": "Nifty PE Ratio Today & Historical Valuation | Nifty Valuation Desk",
+            "snippet": "Current PE RatioOfficial NSE Indices\n\n19.1917.7% below 10Y Median\n\nOfficial consolidated closing PE across all 50 constituent companies.\n\nObservation Date1 Oct 2026\n\nPrice to Book (PB)Official NSE Indices\n\n2.75\n\nConsolidated index market cap relative to book value of equity.\n\nObservation Date1 Oct 2026\n\nDividend YieldOfficial NSE Indices\n\n1.23%\n\nTTM cash dividend yield distributed across constituent equities.\n\nObservation Date1 Oct 2026\n\n10-Year Percentile RankDerived · Nifty Valuation Desk [..."
+          }
+        ]
+      },
+      "error": null,
+      "tokens": 0
+    },
+    {
+      "stepId": 4,
+      "stepType": "web_search",
+      "status": "OK",
+      "result": {
+        "query": "best Indian large cap stocks to buy for 1 year 2026 analyst recommendations",
+        "topUrl": "https://wikifinancepedia.com/investing/top-10-best-large-cap-stocks-buy-long-term-investment-india",
+        "results": [
+          {
+            "url": "https://wikifinancepedia.com/investing/top-10-best-large-cap-stocks-buy-long-term-investment-india",
+            "title": "Top 10 - Best Large Cap Stocks to Buy for Long Term in India 2026 | WikiFinancePedia",
+            "snippet": "|  |  |  |  |  |  |  |\n ---  ---  --- \n| Sr. | Company Name | Book Value | IV (Rs) | P/E Ratio | EPS | 1-Year Return (%) |\n| 1 | MRF Limited | 37328.15 | 47648.46 | 27.66 | 3986.94 | 25.5 |\n| 2 | Bosch Limited | 3929.23 | 7074.07 | 39.68 | 720.77 | 23.26 |\n| 3 | Abbott India Limited | 1463.07 | 7677.26 | 45.77 | 508.92 | 19.49 |\n| 4 | 3M India Limited | 1851.63 | 5312.29 | 71.13 | 431.87 | 27.92 |\n| 5 | Maruti Suzuki India Limited | 2178 | 3748.7 | 27.9 | 375.79 | 16.67 | [...] |  |  |  |  |  | "
+          },
+          {
+            "url": "https://appreciatewealth.com/blog/large-cap-stocks-in-india",
+            "title": "Best Large Cap Stocks in India - Appreciate",
+            "snippet": "These are some of the best large-cap stocks in India for investment in 2026:  \n  \nReliance Industries – A diversified behemoth with business interests in energy, telecom, and retail  \nTata Consultancy Services (TCS) – India’s largest IT services provider with international customers  \nInfosys – Pioneer in digital transformation and software consulting  \nHDFC Bank – Top private bank with steady growth and sound fundamentals"
+          },
+          {
+            "url": "https://www.whalesbook.com/news/English/stock-investment-ideas/Large-Caps-Lead-Indian-Market-Rally-Nifty-50-Surges-11percent-Amidst-Optimistic-2026-Outlook-Top-Stock-Picks-Revealed/694a2d27f0e07fab8a7d6195",
+            "title": "Large Caps Lead Indian Market Rally! Nifty 50 Surges 11% Amidst Optimistic 2026 Outlook - Top Stock Picks Revealed! | Whalesbook",
+            "snippet": "Drumil Vithlani, Technical Research Analyst at Bonanza, has recommended five large-cap stocks that could potentially deliver returns of up to 20 percent: Bharti Airtel, Larsen & Toubro, Tata Consumer Products, Varun Beverages, and Hindustan Petroleum (HPCL). Vithlani highlighted healthy recent consolidations in Bharti Airtel and Larsen & Toubro, signaling strong uptrends with potential price targets of ₹2,580 and ₹4,320, respectively. He also noted improving momentum in Tata Consumer and HPCL [."
+          },
+          {
+            "url": "https://univest.in/blogs/best-large-cap-stocks-in-india",
+            "title": "Best Large Cap Stocks in India 2026 Nifty 50 Blue-Chips",
+            "snippet": "Revenue Growth Visibility: Look for companies with multi-year revenue visibility through long-term contracts (TCS), regulatory moats (Power Grid), or structural demand (Airtel 5G). Avoid large caps in cyclical decline.\n Valuation Reasonableness (P/E vs Earnings Growth): Use the PEG ratio (P/E divided by growth rate) — a PEG below 1.5 signals fair-to-attractive valuation for a large cap. SBI at P/E 11.75x with 13% profit growth is an example of an attractively valued large cap. [...] SBI is India"
+          },
+          {
+            "url": "https://www.motilaloswal.com/learning-centre/2026/7/best-large-cap-stocks",
+            "title": "Best Large Cap Stocks to buy in India 2026 | Motilal Oswal",
+            "snippet": "steady income. HUL remains a reliable large-cap stock with long-term development potential in the FMCG sector for 2026. [...] technology. Earnings-centred investors find the organisation appealing because of its steady dividend coverage. Infosys offers balance, profitability, and exposure to the growing IT enterprise into 2026. [...] demonstrating sound financial control and a focus on the interests of shareholders. It's expected that TCS will remain a reliable large-cap stock with big technolog"
+          }
+        ]
+      },
+      "error": null,
+      "tokens": 0
+    },
+    {
+      "stepId": 5,
+      "stepType": "fetch_page",
+      "status": "OK",
+      "result": "List of largest companies in India - Wikipedia Jump to content Main menu Main menu move to sidebar hide Navigation Main page Contents Current events Random article About Wikipedia Contact us Contribute Help Learn to edit Community portal Recent changes Upload file Special pages Search Search Appearance Donate Create account Log in Personal tools Donate Create account Log in Contents move to sidebar hide (Top) 1 2025 Forbes list 2 2025 Fortune list 3 See also 4 References Toggle the table of contents List of largest companies in India 5 languages العربية Deutsch मराठी Português Русский Edit links Article Talk English Read Edit View history Save Tools Tools move to sidebar hide Actions Read Edit View history Save General What links here Related changes Upload file Permanent link Page information Cite this page Get shortened URL Switch to legacy parser Print/export Download as PDF Printable version In other projects Wikidata item Appearance move to sidebar hide From Wikipedia, the free encyclopedia This article lists the largest companies in India in terms of their revenue , according to the American business magazines Fortune and Forbes . 2025 Forbes list [ edit ] This list is based on the Forbes Global 2000 , which ranks the world's 2,000 largest publicly traded companies . The Forbes list takes into account a multitude of factors, including the revenue, net profit, total assets and market value of each company; each factor is given a weighted rank in terms of importance when considering the overall ranking. The table below also lists the headquarters location and industry sector of each company. The figures are in billions of US dollars [ 1 ] and are for the year 2024. All 69 companies from India in the Forbes 2000 are listed. [ 2 ] Rank Forbes 2000 rank Name Headquarters Revenue (billions US$) Profit (billions US$) Assets (billions US$) Value (billions US$) Industry 1 49 Reliance Industries Limited Mumbai 108.8 8.4 210.5 233.1 Conglomerate 2 55 State Bank of India Mumbai 71.8 8.1 807.4 87.6 Banking 3 65 HDFC Bank Mumbai 49.3 7.7 483.2 133.6 Banking 4 70 Life Insurance Corporation Mumbai 98.0 4.9 561.4 73.6 Insurance 5 142 ICICI Bank Mumbai 28.5 5.3 283.5 95.3 Banking 6 207 Oil and Natural Gas Corporation New Delhi 77.5 5.1 80.6 41.9 Oil and gas 7 259 Indian Oil Corporation New Delhi 93.8 5.0 57.8 27.8 Oil and gas 8 284 Tata Motors Mumbai 52.9 3.8 44.4 43.8 Automotive 9 293 Axis Bank Mumbai 16.7 3.2 182.0 42.3 Banking 10 372 NTPC Limited New Delhi 21.2 2.4 54.7 42.5 Utilities 11 398 Larsen &amp; Toubro Mumbai 26.7 1.6 40.7 56.9 Capital goods 12 412 Tata Consultancy Services Mumbai 29.1 5.5 17.6 166.5 Infotech 13 440 Bank of Baroda Vadodara 17.1 2.3 198.4 16.2 Banking 14 442 Kotak Mahindra Bank Mumbai 11.4 2.2 92.0 40.5 Banking 15 472 Bharti Airtel New Delhi 18.1 0.9 53.3 91.5 Telecommunication 16 488 Coal India Kolkata 17.2 3.9 28.5 34.8 Metals and mining 17 525 Canara Bank Bangalore 16.8 1.8 184.0 12.4 Banking 18 533 Power Finance Corporation New Delhi 11.1 2.4 124.6 18.5 Financials 19 537 Bharat Petroleum Mumbai 54.1 3.2 24.3 16.4 Oil and gas 20 569 Infosys Bangalore 18.6 3.2 16.5 71.9 Infotech 21 571 Punjab National Bank New Delhi 14.8 1.1 191.7 16.5 Banking 22 575 Union Bank of India Mumbai 14.3 1.7 168.1 12.7 Banking 23 592 Bajaj Finserv Pune 13.0 1.0 64.5 30.3 Financials 24 593 Mahindra &amp; Mahindra Mumbai 16.8 1.4 28.3 37.5 Automotive 25 645 JSW Steel Ltd Mumbai 21.1 1.1 27.4 26.6 Iron and steel 26 684 Hindalco Industries Mumbai 26.1 1.1 27.1 17.7 Metals and mining 27 746 Grasim Industries Mumbai 15.3 0.7 47.0 19.8 Diversified 28 764 HCL Technologies Noida 13.3 1.9 12.0 43.4 Infotech 29 810 ITC Limited Kolkata 8.5 2.5 10.5 65.4 Consumer goods 30 827 Power Grid Corporation of India Gurgaon 5.6 1.9 29.6 35.0 Utilities 31 834 Tata Steel Kolkata 28.3 −0.4 32.7 25.1 Iron and steel 32 901 IndusInd Bank Mumbai 6.7 1.1 61.8 13.2 Banking 33 922 Indian Railway Finance Corporation New Delhi 3.2 0.7 58.6 26.5 Financials 34 926 Wipro Bangalore 10.8 1.3 13.8 28.9 Infotech 35 930 GAIL New Delhi 16.1 1.2 15.0 16.1 Oil and gas 36 947 Indian Bank Chennai 7.8 1.0 95.4 8.7 Banking 37 961 Vedanta Limited Mumbai 17.4 0.5 22.9 19.7 Metals and mining 38 1048 Adani Power Ahmedabad 6.1 2.5 11.1 29.4 Energy 39 1053 Bank of India Mumbai 8.1 0.8 110.8 6.7 Banking 40 1059 Adani Enterprises Ahmedabad 12.7 0.4 19.3 41.9 Holding 41 1161 Sun Pharmaceutical Mumbai 5.7 1.1 9.6 44.1 Pharmaceuticals 42 1212 IndiGo Gurgaon 7.9 0.9 8.8 20.2 Airline 43 1219 Adani Ports &amp; SEZ Ahmedabad 3.2 1.0 14.3 34.6 Shipping 44 1259 IDBI Bank Mumbai 3.7 0.7 43.7 10.9 Banking 45 1264 Bajaj Auto Pune 5.4 0.9 4.7 29.4 Automotive 46 1281 Shriram Transport Finance Chennai 4.4 0.9 29.8 10.7 Financials 47 1384 Asian Paints Mumbai 4.3 0.7 3.6 32.3 Chemicals 48 1534 Tata Power Mumbai 7.4 0.5 16.7 16.7 Utilities 49 1562 Titan Company Bangalore 6.2 0.0 2.3 1.1 Gems and jewellery 50 1604 Jio Financial Services Mumbai 0.2 0.2 17.4 27.2 Financials 49 1568 Rajesh Exports Bangalore 32.6 0.1 4.1 2.0 Gems and jewellery 50 1617 DMart Mumbai 6.1 0.3 2.5 36.6 Retail 51 1693 Jindal Steel and Power New Delhi 6.0 0.6 9.4 12.4 Iron and steel 52 1697 LIC Housing Finance Mumbai 3.3 0.4 34.9 4.3 Financials 53 1699 Adani Green Energy Ahmedabad 1.1 0.1 10.6 34.8 Renewable energy 54 1704 Bajaj Holdings &amp; Investment Mumbai 0.2 0.9 7.8 11.0 Holding 55 1760 General Insurance Corporation Mumbai 5.7 0.9 20.9 7.2 Insurance 56 1769 Yes Bank Mumbai 4.0 0.2 48.7 8.3 Banking 57 1805 Motherson Sumi Systems Noida 11.4 0.2 9.4 10.5 Automotive 58 1821 Bharat Electronics Bangalore 2.2 0.4 4.4 21.8 Aerospace and defense 59 1840 Central Bank of India Mumbai 4.3 0.3 53.7 6.4 Banking 60 1842 Bank of Maharashtra Pune 2.8 0.5 36.8 5.5 Banking 61 1848 Indus Towers Gurgaon 3.5 0.7 6.7 11.1 Telecommunication 62 1853 Steel Authority of India New Delhi 12.9 0.4 15.6 8.3 Iron and steel 63 1869 Federal Bank Kochi 3.2 0.5 38.1 4.8 Banking 64 1873 DLF Gurgaon 0.8 0.3 7.2 25.2 Real estate 65 1895 Dr. Reddy's Laboratories Hyderabad 3.4 0.7 4.6 11.6 Pharmaceuticals 66 1908 Varun Beverages Gurgaon 2.0 0.3 1.8 23.6 Beverages 67 1949 CIFCL Chennai 2.3 0.4 18.8 13.0 Financials 68 1957 NMDC Hyderabad 2.5 0.8 3.9 9.7 Mining 69 1980 ABB India Bangalore 1.3 0.2 1.3 21.3 Capital goods 2025 Fortune list [ edit ] The 50 largest companies by revenue in 2025 according to the Fortune India 500. [ 3 ] Rank Name Industry Revenue (in ₹ crore ) Revenue growth Profits (in ₹ crore ) Headquarters State controlled 1 Reliance Industries Limited Conglomerate 997,795 8% 69,648 Mumbai 2 Life Insurance Corporation Insurance 893,465 4% 48,320 Mumbai Yes 3 Indian Oil Corporation Oil and gas 766,008 2% 13,598 New Delhi Yes 4 State Bank of India Banking 663,343 12% 77,561 Mumbai Yes 5 Oil and Natural Gas Corporation Oil and gas 624,805 0% 36,226 New Delhi Yes 6 HDFC Bank Banking 470,916 15% 70,792 Mumbai 7 Tata Motors Automotive 449,357 2% 27,830 Mumbai 8 Bharat Petroleum Oil and gas 443,948 2% 13,337 Mumbai Yes 9 ICICI Bank Banking 294,587 25% 51,029 Mumbai 10 Larsen &amp; Toubro Capital goods 260,745 16% 15,037 Mumbai 11 Tata Consultancy Services Infotech 259,286 6% 48,553 Mumbai 12 Hindalco Industries Metals and mining 243,534 13% 16,001 Mumbai 13 Tata Steel Iron and steel 220,507 3% 3,421 Mumbai 14 NTPC Limited Utilities 196,847 7% 23,422 New Delhi Yes 15 Bharti Airtel Telecommunications 194,387 26% 33,556 New Delhi 16 JSW Steel Ltd Iron and steel 168,689 6% 26,713 Mumbai 17 Infosys Infotech 166,590 6% 28,165 Bangalore 18 Mahindra &amp; Mahindra Automotive 162,941 13% 12,929 Mumbai 19 Vedanta Resources Metals and mining 160,450 7% 14,988 London , UK 20 Maruti Suzuki India Automotive 159,407 8% 14,500 New Delhi 21 Axis Bank Banking 155,917 13% 28,055 Mumbai Yes 22 Coal India Metals and mining 155,605 1% 35,358 Kolkata Yes 23 Bank of Baroda Banking 152,884 8% 20,716 Vadodara Yes 24 Canara Bank Banking 152,658 10% 17,540 Bangalore Yes 25 Grasim Industries Diversified 151,048 14% 3,706 Mumbai 26 GAIL Oil and gas 147,417 8% 12,450 New Delhi Yes 27 Punjab National Bank Banking 141,570 15% 18,480 New Delhi Yes 28 Bajaj Finserv Financials 133,840 21% 8,872 Pune 29 Nayara Energy Oil and gas 130,326 3% 6,080 Mumbai 30 Union Bank of India Banking 129,979 10% 18,027 Mumbai Yes 31 HCL Technologies Infotech 119,488 7% 17,390 Noida 32 Motherson Sumi Systems Automotive 114,502 16% 3,803 Noida 33 Power Finance Corporation Financial services 107,203 17% 22,991 New Delhi Yes 34 Kotak Mahindra Bank Banking 107,095 14% 22,126 Mumbai 35 Steel Authority of India Iron and steel 103,861 6% 2,372 New Delhi Yes 36 ITC Limited Consumer goods 93,705 31% 34,747 Kolkata 37 Wipro Infotech 92,937 1% 13,135 Bangalore 38 Flipkart E-commerce 84,230 18% −5,189 Bangalore 39 IndiGo Airline 84,098 18% 7,258 Gurgaon 40 Bank of India Banking 80,625 19% 9,548 Mumbai Yes 41 Indian Bank Banking 72,051 12% 11,261 Chennai Yes 42 Hyundai Motor India Automotive 70,282 2% 5,640 Gurgaon 43 Tata Power Utilities 68,892 6% 3,971 Mumbai 44 Titan Company Gems and jewellery 68,758 27% 3,337 Bangalore 45 Toyota Kirloskar Motor Automotive 65,958 16% 5,672 Bidadi 46 Hindustan Unilever Consumer goods 64,891 3% 10,649 Mumbai 47 Adani Enterprises Trading 62,652 12% 7,112 Ahmedabad 48 AWL Agri Business Consumer goods 61,387 24% 1,226 Ahmedabad 49 Avenue Supermarts Retail 60,599 17% 2,708 Mumbai 50 NABARD Finance 59,292 20% 7,803 Mumbai Yes See also [ edit ] List of most valuable companies in India List of companies of India List of largest employers in India List of largest companies by revenue List of public sector undertakings in India References [ edit ] ↑ \"USD - US Dollar rates, news, and tools | Xe\" . www.xe.com . Retrieved 2022-03-24 . ↑ \"The World's Largest Public Companies\" . Forbes . Retrieved 2023-05-31 . ↑ \"Fortune India 500 Ranking | Fortune India\" . www.fortuneindia.com . Retrieved 2024-08-20 . Retrieved from \" https://en.wikipedia.org/w/index.php?title=List_of_largest_companies_in_India&amp;oldid=1388314556 \" Categories : Lists of largest private companies by country Lists of companies of India Companies of India Economy of India lists Hidden categories: Articles with short description Short description is different from Wikidata This page was last edited on 27 November 2026, at 15:12 &#160;(UTC) . Page was rendered with Parsoid . Text is available under the Creative Commons Attribution-ShareAlike 4.0 License ; additional terms may apply. By using this site, you agree to the Terms of Use and Privacy Policy . Wikipedia® is a registered trademark of the Wikimedia Foundation, Inc. , a non-profit organization. Privacy policy About Wikipedia Disclaimers Contact Wikipedia Legal &amp; safety contacts Code of Conduct Developers Statistics Cookie statement Mobile view Search Search Toggle the table of contents List of largest companies in India 5 languages Add topic",
+      "error": null,
+      "tokens": 0
+    },
+    {
+      "stepId": 6,
+      "stepType": "llm_summarize",
+      "status": "OK",
+      "result": "Based on the latest dated snippet (16 Dec 2025), the top five Indian companies by market cap are Reliance Industries (conglomerate, $254.18B), HDFC Bank (banking, $208.91B), Bharti Airtel (telecom, $164.55B), TCS (IT, $144.92B), and ICICI Bank (banking, $128.92B). The remaining top ten are SBI (banking, $118.05B), Bajaj Finance (financials, $90.88B), Infosys (IT, $83.15B), LIC (insurance, $76.29B), and HUL (FMCG, $76.12B), though other snippets in the text give different 2025 figures in lakh crore.",
+      "error": null,
+      "tokens": 6498
+    },
+    {
+      "stepId": 7,
+      "stepType": "llm_summarize",
+      "status": "OK",
+      "result": "The Nifty 50 currently trades at a PE of 19.19 (17.7% below its 10-year median), PB of 2.75, and dividend yield of 1.23%, with large-cap examples including SBI at 11.75x PE and Maruti Suzuki around 27.9x PE. Analysts remain optimistic on the 1-year outlook for top Indian large caps, citing Bharti Airtel, L&T, Tata Consumer, Varun Beverages and HPCL as picks with potential returns up to 20%, while flagging SBI’s attractive valuation and steady earnings growth.",
+      "error": null,
+      "tokens": 2900
+    },
+    {
+      "stepId": 8,
+      "stepType": "llm_summarize",
+      "status": "OK",
+      "result": "Among the top 10 Indian companies, the text most clearly supports **SBI** for a 1-year horizon, citing its attractive ~11.75x PE and steady earnings growth, while **Bharti Airtel** is also flagged as an analyst pick with potential returns up to 20%. Other top-10 names lack explicit 1-year recommendations in the text, though the below-median Nifty valuation (19.19x PE) provides a supportive large-cap backdrop.",
+      "error": null,
+      "tokens": 634
+    },
+    {
+      "stepId": 9,
+      "stepType": "write_report",
+      "status": "OK",
+      "result": "## Short report: India’s top 10 companies and 1-year investment view  \n*Based on the provided snippets; latest dated market-cap data is 16 Dec 2025. This is information only, not personalized investment advice.*\n\n### Top 10 Indian companies by market cap\n\n| Company | Sector | Market cap ($B)* | 1-year view supported by source |\n|---|---:|---:|---|\n| Reliance Industries | Conglomerate | 254.18 | No explicit 1-year recommendation |\n| HDFC Bank | Banking | 208.91 | No explicit 1-year recommendation |\n| Bharti Airtel | Telecom | 164.55 | Flagged as analyst pick; potential returns up to ~20% |\n| TCS | IT | 144.92 | No explicit 1-year recommendation |\n| ICICI Bank | Banking | 128.92 | No explicit 1-year recommendation |\n| SBI | Banking | 118.05 | **Strongest support:** attractive ~11.75x PE and steady earnings growth |\n| Bajaj Finance | Financials | 90.88 | No explicit 1-year recommendation |\n| Infosys | IT | 83.15 | No explicit 1-year recommendation |\n| LIC | Insurance | 76.29 | No explicit 1-year recommendation |\n| HUL | FMCG | 76.12 | No explicit 1-year recommendation |\n\n\\*Market caps are from the latest dated snippet and may have changed. Source also notes some conflicting 2025 figures in lakh crore, so live verification is needed.\n\n### Valuation backdrop\n- Nifty 50: **PE 19.19x**, about **17.7% below its 10-year median**\n- PB: **2.75x**\n- Dividend yield: **1.23%**\n- This suggests a relatively supportive large-cap valuation backdrop, though it does not guarantee 1-year returns.\n\n### Names best supported for a 1-year horizon\n1. **SBI** — most clearly supported in the source: attractive valuation at ~**11.75x PE** plus steady earnings growth.  \n2. **Bharti Airtel** — also flagged as an analyst pick with potential returns up to **~20%**.\n\n### Conclusion\nAmong the top 10, the provided material best supports **SBI** for a 1-year view, with **Bharti Airtel** as a secondary analyst-favored name. The other top-10 companies lack explicit 1-year recommendations or stock-level valuation data in the provided sources, so they cannot be ranked as “good to invest” for 1 year based on this material alone. The source also mentions **L&T, Tata Consumer, Varun Beverages, and HPCL** as 1-year analyst picks, but they are not in this top-10 market-cap list.",
+      "error": null,
+      "tokens": 2575
+    }
+  ]
+}

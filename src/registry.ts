@@ -12,7 +12,8 @@ export const REGISTRY = {
   calculate: { args: z.object({ expression: z.string().min(1) }), sideEffect: null }, // PHX-058: phoenix-tools, → a number
   // PHX-058: any allowlisted read-only MCP tool (MCP_ALLOWLIST); a tool that changes things needs its own outbox type.
   mcp_tool: { args: z.object({ server: z.string().min(1), tool: z.string().min(1), input: z.record(z.string(), z.unknown()) }), sideEffect: null },
-  llm_summarize: { args: z.object({ text: z.string().min(1), focus: z.string().min(1) }), sideEffect: null },
+  // text: any earlier result (a page, a search result, a number); non-text is JSON-encoded (D-57, as D-54 for reports).
+  llm_summarize: { args: z.object({ text: z.unknown().refine((v) => v != null && v !== "", "a non-empty value"), focus: z.string().min(1) }), sideEffect: null },
   write_report: { args: z.object({ from: z.array(z.unknown()).min(1) }), sideEffect: null }, // any results: text, numbers (calculate), objects (mcp_tool)
   request_approval: { args: z.object({ report: z.string().min(1) }), sideEffect: null },
   send_email: {

@@ -48,7 +48,7 @@ it("GET /tasks/:id: status, failureReason, tokensUsed", async () => {
   await db.query("UPDATE tasks SET status = 'FAILED', failure_reason = 'TaskFailed: x', tokens_used = 42 WHERE task_id = $1", [taskId]);
   const res = await api.inject({ url: `/tasks/${taskId}` });
   expect(res.statusCode).toBe(200);
-  expect(res.json()).toEqual({ taskId, goal: "g", status: "FAILED", failureReason: "TaskFailed: x", tokensUsed: 42 });
+  expect(res.json()).toEqual({ taskId, goal: "g", status: "FAILED", failureReason: "TaskFailed: x", tokensUsed: 42, mode: "auto", waitingFor: null });
 });
 
 it("GET /tasks/:id: 404 for an unknown task, 400 for an id that isn't a number", async () => {
@@ -153,4 +153,14 @@ it("GET /alerts: a saved step is progress (saveEvent sets updated_at), so the ta
   expect(await stuckIds()).toContain(id);
   await saveEvent({ taskId: id, stepId: 1, stepType: "t", inputHash: "h", status: "OK", result: "r", error: null, attempts: 1, tokens: 0, fencingToken: 0 }, db);
   expect(await stuckIds()).not.toContain(id);
+});
+
+it("revise (PHX-085): only a plan can be revised; a task waiting on a step says so (409), and a comment is required (400)", async () => {
+  const id = await seedRunningTask(db, "g", sources);
+  await parkForApproval(id, 0, db, { kind: "step", stepType: "web_search", args: { query: "q" } });
+  const revise = (payload: object) => api.inject({ method: "POST", url: `/tasks/${id}/steps/1/revise`, payload });
+  expect((await revise({ decidedBy: "me" })).statusCode).toBe(400);
+  const res = await revise({ decidedBy: "me", comment: "search something else" });
+  expect(res.statusCode).toBe(409);
+  expect(res.json().error).toBe(`task ${id} is waiting on a step, not a plan: approve or reject it`);
 });

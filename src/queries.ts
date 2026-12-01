@@ -86,7 +86,7 @@ export async function saveEvent(e: NewEvent, db: pg.Pool = pool): Promise<boolea
 
 export type ClaimedTask = {
   taskId: number; token: number; goal: string; input: unknown; maxSteps: number; tokenBudget: number | null; tokensUsed: number;
-  workflowVersion: number;
+  workflowVersion: number; mode: "auto" | "approve";
 };
 
 /**
@@ -111,10 +111,37 @@ export async function claim(me: string, db: Pick<pg.Pool, "query"> = pool, versi
        FOR UPDATE SKIP LOCKED
      )
      RETURNING task_id AS "taskId", fencing_token AS token, goal, input, max_steps AS "maxSteps",
-               token_budget AS "tokenBudget", tokens_used AS "tokensUsed", workflow_version AS "workflowVersion"`,
+               token_budget AS "tokenBudget", tokens_used AS "tokensUsed", workflow_version AS "workflowVersion", mode`,
     [me, config.LEASE_SECONDS, versions],
   );
   return rows[0] ?? null;
+}
+
+/**
+ * PHX-081: a person stops a task. A RUNNING worker isn't told: its next renew or save is refused
+ * (they require status RUNNING), so it aborts and drops the task (rule 5). null = nothing to cancel.
+ */
+export async function cancelTask(taskId: number, by: string, db: Pick<pg.Pool, "query"> = pool): Promise<string | null> {
+  const { rows } = await db.query<{ status: string }>(
+    `UPDATE tasks SET status = 'CANCELLED', owner = NULL, lease_expires_at = NULL, failure_reason = $2, updated_at = now()
+     WHERE task_id = $1 AND status IN ('PENDING', 'RUNNING', 'WAITING_APPROVAL') RETURNING status`,
+    [taskId, `cancelled by ${by}`],
+  );
+  return rows[0]?.status ?? null;
+}
+
+/**
+ * PHX-081: run a CANCELLED or FAILED task again. Back to PENDING; a worker claims it (new fencing
+ * token) and replays: saved steps return their results for free, and it carries on from the first
+ * unfinished one. null = not resumable.
+ */
+export async function resumeTask(taskId: number, db: Pick<pg.Pool, "query"> = pool): Promise<string | null> {
+  const { rows } = await db.query<{ status: string }>(
+    `UPDATE tasks SET status = 'PENDING', owner = NULL, lease_expires_at = NULL, failure_reason = NULL, updated_at = now()
+     WHERE task_id = $1 AND status IN ('CANCELLED', 'FAILED') RETURNING status`,
+    [taskId],
+  );
+  return rows[0]?.status ?? null;
 }
 
 /** LLD §5.3: extend my lease. false = 0 rows: my token is stale (someone claimed it) or it isn't RUNNING. */
@@ -145,27 +172,55 @@ export async function extendCooldown(provider: string, ms: number, db: Pick<pg.P
   );
 }
 
-export type NewTask = { goal: string; input: unknown; maxSteps?: number | undefined; tokenBudget?: number | undefined; workflowVersion: number };
-export type TaskView = { taskId: number; goal: string; status: string; failureReason: string | null; tokensUsed: number };
+export type NewTask = {
+  goal: string; input: unknown; maxSteps?: number | undefined; tokenBudget?: number | undefined; workflowVersion: number; mode?: "auto" | "approve" | undefined;
+};
+export type TaskView = { taskId: number; goal: string; status: string; failureReason: string | null; tokensUsed: number; mode: string; waitingFor: unknown };
+const TASK_VIEW = `task_id AS "taskId", goal, status, failure_reason AS "failureReason", tokens_used AS "tokensUsed", mode, waiting_for AS "waitingFor"`;
 
 /** LLD §8 POST /tasks: a new PENDING task; any worker's next poll claims it. */
 export async function createTask(t: NewTask, db: Pick<pg.Pool, "query"> = pool): Promise<number> {
   const { rows } = await db.query<{ taskId: number }>(
-    `INSERT INTO tasks (goal, input, max_steps, token_budget, workflow_version) VALUES ($1, $2, $3, $4, $5)
+    `INSERT INTO tasks (goal, input, max_steps, token_budget, workflow_version, mode) VALUES ($1, $2, $3, $4, $5, $6)
      RETURNING task_id AS "taskId"`,
-    [t.goal, JSON.stringify(t.input), t.maxSteps ?? config.DEFAULT_MAX_STEPS, t.tokenBudget ?? null, t.workflowVersion],
+    [t.goal, JSON.stringify(t.input), t.maxSteps ?? config.DEFAULT_MAX_STEPS, t.tokenBudget ?? null, t.workflowVersion, t.mode ?? "auto"],
   );
   return rows[0]!.taskId;
+}
+
+/**
+ * PHX-084: run a finished task again as a NEW task (same goal, input and limits), planned afresh.
+ * The old task stays as it was: history is never rewritten. null = not finished.
+ */
+export async function replanTask(taskId: number, workflowVersion: number, db: Pick<pg.Pool, "query"> = pool): Promise<number | null> {
+  const { rows } = await db.query<{ taskId: number }>(
+    `INSERT INTO tasks (goal, input, max_steps, token_budget, workflow_version, mode)
+     SELECT goal, input, max_steps, token_budget, $2, mode FROM tasks
+     WHERE task_id = $1 AND status IN ('DONE', 'FAILED', 'CANCELLED')
+     RETURNING task_id AS "taskId"`,
+    [taskId, workflowVersion],
+  );
+  return rows[0]?.taskId ?? null;
 }
 
 /** LLD §8 GET /tasks/:id, or null if there is no such task. */
 export async function getTask(taskId: number, db: Pick<pg.Pool, "query"> = pool): Promise<TaskView | null> {
   const { rows } = await db.query<TaskView>(
-    `SELECT task_id AS "taskId", goal, status, failure_reason AS "failureReason", tokens_used AS "tokensUsed"
+    `SELECT ${TASK_VIEW}
      FROM tasks WHERE task_id = $1`,
     [taskId],
   );
   return rows[0] ?? null;
+}
+
+/** PHX-078 GET /tasks: the most recent tasks, newest first (the terminal's /list). */
+export async function listTasks(limit: number, db: Pick<pg.Pool, "query"> = pool): Promise<TaskView[]> {
+  const { rows } = await db.query<TaskView>(
+    `SELECT ${TASK_VIEW}
+     FROM tasks ORDER BY task_id DESC LIMIT $1`,
+    [limit],
+  );
+  return rows;
 }
 
 /** LLD §8 GET /tasks/:id/steps: every finished step, in order, with its saved outcome. */
@@ -190,7 +245,7 @@ export async function listOutbox(taskId: number, db: Pick<pg.Pool, "query"> = po
   return rows;
 }
 
-export type Decision = { decision: "APPROVED" | "REJECTED"; decidedBy: string; comment: string | null };
+export type Decision = { decision: "APPROVED" | "REJECTED" | "CHANGES"; decidedBy: string; comment: string | null };
 
 /** LLD §4.6: a person's decision on approval step `stepId`, or null if nobody has decided yet. */
 export async function loadDecision(taskId: number, stepId: number, db: Pick<pg.Pool, "query"> = pool): Promise<Decision | null> {
@@ -202,11 +257,11 @@ export async function loadDecision(taskId: number, stepId: number, db: Pick<pg.P
 }
 
 /** LLD §4.6: park my task until someone decides, with no owner and no lease. false = not mine any more. */
-export async function parkForApproval(taskId: number, token: number, db: Pick<pg.Pool, "query"> = pool): Promise<boolean> {
+export async function parkForApproval(taskId: number, token: number, db: Pick<pg.Pool, "query"> = pool, waitingFor: unknown = { kind: "report" }): Promise<boolean> {
   const { rowCount } = await db.query(
-    `UPDATE tasks SET status = 'WAITING_APPROVAL', owner = NULL, lease_expires_at = NULL, updated_at = now()
+    `UPDATE tasks SET status = 'WAITING_APPROVAL', owner = NULL, lease_expires_at = NULL, waiting_for = $3, updated_at = now()
      WHERE task_id = $1 AND fencing_token = $2 AND lease_expires_at > now() AND status = 'RUNNING'`,
-    [taskId, token],
+    [taskId, token, JSON.stringify(waitingFor)],
   );
   return rowCount === 1;
 }
@@ -219,12 +274,16 @@ export async function parkForApproval(taskId: number, token: number, db: Pick<pg
 export async function decide(taskId: number, stepId: number, d: Decision, db: pg.Pool = pool): Promise<string | null> {
   return withTransaction(async (client) => {
     // The UPDATE row-locks the task: a second click waits, then finds it no longer WAITING.
+    // Only rejecting a plan or a report fails the task; a rejected step is skipped (PHX-085), and
+    // CHANGES (only for a plan) sends it back to be re-planned.
     const { rows } = await client.query<{ status: string }>(
-      `UPDATE tasks SET status = CASE WHEN $3::text = 'APPROVED' THEN 'PENDING' ELSE 'FAILED' END,
-              failure_reason = CASE WHEN $3::text = 'APPROVED' THEN NULL ELSE 'rejected by ' || $4 || coalesce(': ' || $5, '') END,
-              updated_at = now()
+      `UPDATE tasks SET status = CASE WHEN $3::text = 'REJECTED' AND coalesce(waiting_for->>'kind', 'report') <> 'step' THEN 'FAILED' ELSE 'PENDING' END,
+              failure_reason = CASE WHEN $3::text = 'REJECTED' AND coalesce(waiting_for->>'kind', 'report') <> 'step'
+                                    THEN 'rejected by ' || $4 || coalesce(': ' || $5, '') END,
+              waiting_for = NULL, updated_at = now()
        WHERE task_id = $1 AND status = 'WAITING_APPROVAL'
          AND $2 = (SELECT coalesce(max(step_id), 0) + 1 FROM events WHERE task_id = $1)
+         AND ($3::text <> 'CHANGES' OR waiting_for->>'kind' = 'plan')
        RETURNING status`,
       [taskId, stepId, d.decision, d.decidedBy, d.comment],
     );
