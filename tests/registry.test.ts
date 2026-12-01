@@ -6,7 +6,7 @@ import { REGISTRY, STEP_TYPES, type StepType } from "../src/registry.js";
 const EXAMPLES: Record<StepType, { valid: object; invalid: object; why: RegExp }> = {
   web_search: { valid: { query: "St. Mary's Pune school fees" }, invalid: { query: "" }, why: /query/ },
   fetch_page: { valid: { url: "http://fake-web:9003/schools/st-marys" }, invalid: { url: "not a url" }, why: /url/ },
-  llm_summarize: { valid: { text: "page text", focus: "annual fees" }, invalid: { text: "", focus: "fees" }, why: /text/ },
+  llm_summarize: { valid: { text: { query: "q", topUrl: "https://x", results: [] }, focus: "a search result is fine (D-57)" }, invalid: { text: "", focus: "f" }, why: /text/ },
   calculate: { valid: { expression: "84000 * 12" }, invalid: { expression: "" }, why: /expression/ },
   mcp_tool: { valid: { server: "phoenix-tools", tool: "calculate", input: { expression: "1+1" } }, invalid: { server: "phoenix-tools", tool: "calculate" }, why: /input/ },
   write_report: { valid: { from: ["summary 1", 1008000, { mean: 2 }] }, invalid: { from: [] }, why: /from/ },

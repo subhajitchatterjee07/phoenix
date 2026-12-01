@@ -129,3 +129,17 @@ it("calculate per school feeds a number into the report; a refused expression de
   expect(rows.map((r) => [r.step_type, r.status])).toEqual([["calculate", "OK"], ["calculate", "ERROR"], ["write_report", "OK"]]);
   expect(rows[2].input_hash).toBe(inputHash("write_report", { from: [1008000] })); // the number itself, not text
 });
+
+// D-57: the plan DeepSeek wrote on its first live run: search, then summarise the search RESULT itself.
+it("a summary of a search result (an object) runs: it's JSON-encoded for the model and fingerprinted as the object", async () => {
+  const found = { query: "ORCL market cap", topUrl: "https://example.com/orcl", results: [{ title: "Oracle", url: "https://example.com/orcl", snippet: "Oracle is worth $560B" }] };
+  const tools = { search: async () => found, fetchPage: async () => "unused" };
+  const plan: PlanItem[] = [
+    { id: "search_orcl", type: "web_search", args: { query: "ORCL market cap" } },
+    { id: "sum_orcl", type: "llm_summarize", args: { text: "$search_orcl", focus: "market cap" } },
+  ];
+  await runSteps(ctx, plan, { input: {}, results: {} }, { llm, goal: "g", web: tools });
+  const rows = await events();
+  expect(rows.map((r) => [r.step_type, r.status])).toEqual([["web_search", "OK"], ["llm_summarize", "OK"]]);
+  expect(rows[1].input_hash).toBe(inputHash("llm_summarize", { text: found, focus: "market cap" }));
+});

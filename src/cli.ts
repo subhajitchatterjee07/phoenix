@@ -137,6 +137,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const rl = createInterface({ input: process.stdin, output: process.stdout });
   let watching: AbortController | undefined;
   rl.on("SIGINT", () => (watching ? watching.abort() : rl.close())); // Ctrl-C: stop watching, or quit at the prompt
+  rl.on("close", () => process.exit(0)); // Ctrl-C / Ctrl-D at the prompt: the pending question never settles, so leave cleanly
   const cli = createCli(process.env.PHOENIX_API ?? "http://localhost:8000", { out: (l) => console.log(l), ask: (q) => rl.question(q) });
   console.log("Phoenix. Type a goal, or /help.");
   for (;;) {

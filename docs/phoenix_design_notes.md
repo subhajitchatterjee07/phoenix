@@ -530,3 +530,18 @@ them as not done (extra rule, extra write per step). Visibility comes from logs/
   Redirects are now followed by hand (≤ 5), each hop a new request through the same checks.
   Reads ≤ 2 MB; text types only. Known limit: the text extraction is still tag stripping, so
   menus and navigation come along (a readability extractor is a later improvement).
+- Live search on Tavily (PHX-080, 1 Dec 2026). Decided (your call): Phoenix only, through Tavily's
+  REST API (the setup file's "Path B"); nothing installed on the machine or into Claude Code.
+  `WEB_SEARCH=fake|tavily` (default fake, so tests and chaos stay offline and free). Keyless
+  by default (verified live: Tavily allows rate-limited keyless search), `TAVILY_API_KEY`
+  optional. Results are mapped to `{ title, url }`, so the step's saved shape, PLAN_FORMAT's
+  `$search.topUrl` and replay are unchanged. Known limit: page text keeps HTML entities
+  (`&nbsp;`) and menus; a proper extractor (or Tavily's extract) is a later improvement.
+- First live run with real search (D-57, 1 Dec 2026, on PHX-080). DeepSeek planned
+  `web_search → llm_summarize($search_orcl)`, summarising the search RESULT (an object), not a
+  fetched page; `llm_summarize.text` only took strings, so the task FAILED after 3 searches.
+  Fix, as D-54 did for reports: `text` takes any non-empty value, JSON-encoded for the model.
+  And Tavily's `content` (a relevant extract) is now kept as a ≤ 500-char `snippet` per result,
+  so summarising search results has facts in it, not just titles. Also: Ctrl-C / Ctrl-D at the
+  REPL prompt left a pending readline question, so Node exited with code 13 and an "unsettled
+  top-level await" warning; the REPL now exits cleanly on close.
