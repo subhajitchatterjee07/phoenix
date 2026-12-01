@@ -79,6 +79,8 @@ services:
     build: tools-server
     image: phoenix-tools:dev
     init: true
+    environment:
+      TOOLS_DELAY_MS: ${TOOLS_DELAY_MS:-0} # chaos 7b only
 
   fake-web:
     <<: *app

@@ -3,6 +3,7 @@ only inside step(), so a saved result is never asked for again. PHX-055: calcula
 (analyze_table, describe_stats) join in later tickets."""
 
 import ast
+import asyncio
 import operator
 import os
 
@@ -44,7 +45,15 @@ def calculate(expression: str) -> float | int:
 
 
 mcp = FastMCP("phoenix-tools", host="0.0.0.0", port=int(os.environ.get("PORT", "8100")), stateless_http=True, json_response=True)
-mcp.tool()(calculate)
+DELAY_S = int(os.environ.get("TOOLS_DELAY_MS", "0")) / 1000  # chaos tests only: so a kill lands mid-call
+
+
+@mcp.tool(name="calculate", description=calculate.__doc__)
+async def calculate_tool(expression: str) -> float | int:
+    # One line per call: the server keeps no state, but `docker logs` survives a kill, so Chaos 7b counts these.
+    print(f"call calculate {expression!r}", flush=True)
+    await asyncio.sleep(DELAY_S)
+    return calculate(expression)
 
 if __name__ == "__main__":
     mcp.run(transport="streamable-http")
