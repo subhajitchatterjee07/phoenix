@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { Box, render, Static, Text, useApp, useInput } from "ink";
 import TextInput from "ink-text-input";
 import { useEffect, useRef, useState } from "react";
-import { actionsFor, asText, cut, friendlyError, menuKey, oneLine, planText, type Api, type PlanItem, type Step, type Task } from "./client.js";
+import { actionsFor, asText, cut, friendlyError, menuKey, oneLine, planRejected, planText, type Api, type PlanItem, type Step, type Task } from "./client.js";
 
 // PHX-083: Phoenix as a full-screen-feeling TUI, Codex style. Finished things (your goal, each
 // saved step, the report) are printed ONCE into the terminal's scrollback via <Static> and never
@@ -77,7 +77,8 @@ export function App({ api, by, pollMs = 1_000 }: { api: Api; by: string; pollMs?
         }
         if (t.status === "DONE") out.push({ key: `${current}:end`, text: `  ✓ done · ${steps.length} steps · ${t.tokensUsed.toLocaleString()} tokens`, color: "green" });
         if (t.status === "FAILED" || t.status === "CANCELLED") {
-          out.push({ key: `${current}:end`, text: `  ✗ ${t.status.toLowerCase()}: ${t.failureReason ?? ""}  (/resume ${current} to continue)`, color: "red" });
+          const next = planRejected(t.failureReason) ? "its plan was rejected: type the goal again to plan it afresh" : `/resume ${current} to continue`;
+          out.push({ key: `${current}:end`, text: `  ✗ ${t.status.toLowerCase()}: ${t.failureReason ?? ""}  (${next})`, color: "red" });
         }
         add(...out);
         setTask(t);
@@ -165,7 +166,7 @@ export function App({ api, by, pollMs = 1_000 }: { api: Api; by: string; pollMs?
       if (typeof next === "number") return setOverlay({ ...overlay, index: next });
       if (overlay.kind === "tasks") {
         const t = overlay.tasks[overlay.index]!;
-        return setOverlay({ kind: "actions", task: t, actions: actionsFor(t.status), index: 0 });
+        return setOverlay({ kind: "actions", task: t, actions: actionsFor(t.status, t.failureReason), index: 0 });
       }
       setOverlay(null);
       return void run(overlay.actions[overlay.index]![1], overlay.task.taskId);

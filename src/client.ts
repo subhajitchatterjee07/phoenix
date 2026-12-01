@@ -45,9 +45,16 @@ export function menuKey(index: number, key: Key, count: number): number | "pick"
   return index;
 }
 
+/**
+ * A failure in its saved plan (step 1) can't be fixed by resuming: resume replays that same plan.
+ * The cure is a new task, planned afresh.
+ */
+export const planRejected = (failureReason: string | null) => /^TaskFailed: (invalid plan|the planner)/.test(failureReason ?? "");
+
 /** What a task in this status can do next: [menu label, the command it runs]. */
-export function actionsFor(status: string): [string, string][] {
+export function actionsFor(status: string, failureReason: string | null = null): [string, string][] {
   const show: [string, string] = ["Show its steps and report", "/show"];
+  if (status === "FAILED" && planRejected(failureReason)) return [show];
   if (status === "FAILED" || status === "CANCELLED") return [show, ["Resume it (saved steps aren't redone)", "/resume"]];
   if (status === "WAITING_APPROVAL") return [show, ["Approve", "/approve"], ["Reject", "/reject"], ["Cancel it", "/cancel"]];
   if (status === "RUNNING" || status === "PENDING") return [show, ["Watch it", "/watch"], ["Cancel it", "/cancel"]];

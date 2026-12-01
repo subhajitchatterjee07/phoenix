@@ -106,3 +106,18 @@ it("esc stops watching (no more polling) but doesn't cancel the task", async () 
   expect(f.calls.length).toBe(polls);
   expect(f.calls.some((c) => c.startsWith("cancel"))).toBe(false);
 });
+
+it("a task whose plan was rejected says to ask again, and isn't offered Resume (it would replay the same plan)", async () => {
+  const f: Fake = { tasks: [{ taskId: 1, goal: "top 10 in India", status: "FAILED", failureReason: 'TaskFailed: invalid plan: plan[0].forEach: must be "$input.<a list>"', tokensUsed: 9 }], steps: {}, calls: [] };
+  app = render(<App api={fakeApi(f)} by="me" pollMs={10} />);
+  await sleep(50);
+  await type("/show 1");
+  await type(KEY.enter);
+  const flat = () => all().replace(/\s+/g, " "); // the long line wraps in a 100-column terminal
+  await until(() => flat().includes("its plan was rejected: type the goal again to plan it afresh"));
+  expect(flat()).not.toContain("/resume 1");
+  await type(KEY.ctrlT);
+  await type(KEY.enter);
+  await until(() => app!.lastFrame()!.includes("what now?"));
+  expect(app.lastFrame()).not.toContain("Resume it");
+});
