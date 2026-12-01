@@ -34,7 +34,11 @@ export function createApi(base: string) {
 
 export const friendlyError = (err: unknown, base: string) => {
   const msg = (err as Error).message;
-  return msg === "fetch failed" ? `can't reach the API at ${base} (is the stack up? docker compose up -d)` : msg;
+  if (msg === "fetch failed") return `can't reach the API at ${base} (is the stack up? docker compose up -d)`;
+  // The app runs from source; the API from a Docker image. A route the image doesn't have yet means
+  // the image is older than this code.
+  if (/^Route \w+:\S+ not found$/.test(msg)) return `the running API is older than this app (${msg}): rebuild it with docker compose up -d --build --wait`;
+  return msg;
 };
 
 /** One key in a menu of `count` options: the new index, "pick" or "cancel". ↑/↓ (and k/j) wrap around. */

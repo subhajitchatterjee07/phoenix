@@ -4,7 +4,7 @@ import { join } from "node:path";
 import type pg from "pg";
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 import { buildApi } from "../src/api.js";
-import { actionsFor, menuKey } from "../src/client.js";
+import { actionsFor, friendlyError, menuKey } from "../src/client.js";
 import { createCli } from "../src/cli.js";
 import { saveEvent } from "../src/queries.js";
 import { createTestDb } from "../testing/test-db.js";
@@ -151,4 +151,10 @@ it("each status offers only the actions it allows", () => {
   expect(cmds("RUNNING")).toEqual(["/show", "/watch", "/cancel"]);
   expect(cmds("WAITING_APPROVAL")).toEqual(["/show", "/approve", "/reject", "/cancel"]);
   expect(cmds("DONE")).toEqual(["/show", "/replan"]);
+});
+
+it("an API older than the app (a route it doesn't have) gets a rebuild hint, not a bare 'not found'", () => {
+  expect(friendlyError(new Error("Route POST:/tasks/1534/replan not found"), "http://x")).toBe(
+    "the running API is older than this app (Route POST:/tasks/1534/replan not found): rebuild it with docker compose up -d --build --wait");
+  expect(friendlyError(new Error("no task 7"), "http://x")).toBe("no task 7"); // the API's own 404s stay as they are
 });
