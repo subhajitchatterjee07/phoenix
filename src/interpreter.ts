@@ -7,7 +7,7 @@ import { RUNNERS, type Deps } from "./steps.js";
 
 const missing = (reason: string) => `not available (${reason})`;
 /** Steps whose permanent failure becomes "not available" instead of failing the task (D-48, D-52). */
-const DEGRADES = new Set(["llm_summarize", "fetch_page"]);
+const DEGRADES = new Set(["llm_summarize", "fetch_page", "web_search"]);
 
 /**
  * Workflow v2 (PLAN_FORMAT.md): run a validated plan's steps in order. Each step's args are

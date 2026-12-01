@@ -1,7 +1,8 @@
 import { config } from "../config.js";
 import { classifyHttp, Fenced, PermanentError, TransientError } from "../step.js";
 
-export type WebSettings = { allowedHosts: string[]; timeoutMs: number };
+export type WebSettings = { allowedHosts: string[]; timeoutMs: number; searchUrl: string };
+export type SearchResult = { query: string; results: { title: string; url: string }[]; topUrl: string };
 const MAX_CHARS = 20_000; // well under INLINE_RESULT_MAX_BYTES (64 KB, B-11)
 
 /** Visible text of a page: tags dropped, whitespace collapsed, capped. */
@@ -39,7 +40,27 @@ export function createWeb(settings: WebSettings) {
       if (!res.ok) throw classifyHttp(res.status, `fetch_page ${url}: HTTP ${res.status}`, res.headers.get("retry-after"));
       return pageText(await res.text());
     },
+
+    /** web_search (PHX-077): ranked results and the top URL. The engine is operator config, not plan-chosen. */
+    async search(query: string, signal?: AbortSignal): Promise<SearchResult> {
+      const signals = [AbortSignal.timeout(settings.timeoutMs), ...(signal ? [signal] : [])];
+      let res: Response;
+      try {
+        res = await fetch(`${settings.searchUrl}?q=${encodeURIComponent(query)}`, { signal: AbortSignal.any(signals) });
+      } catch (err) {
+        if (signal?.aborted) throw new Fenced(`web_search "${query}": aborted, this worker lost its lease`);
+        throw new TransientError(`web_search "${query}": ${(err as Error).message}`);
+      }
+      if (!res.ok) throw classifyHttp(res.status, `web_search "${query}": HTTP ${res.status}`, res.headers.get("retry-after"));
+      const { results } = (await res.json()) as { results: { title: string; url: string }[] };
+      if (!results.length) throw new PermanentError(`web_search "${query}": no results`);
+      return { query, results: results.slice(0, 5), topUrl: results[0]!.url };
+    },
   };
 }
 
-export const web = createWeb({ allowedHosts: config.WEB_ALLOWED_HOSTS.split(",").map((h) => h.trim()).filter(Boolean), timeoutMs: config.WEB_TIMEOUT_MS });
+export const web = createWeb({
+  allowedHosts: config.WEB_ALLOWED_HOSTS.split(",").map((h) => h.trim()).filter(Boolean),
+  timeoutMs: config.WEB_TIMEOUT_MS,
+  searchUrl: config.WEB_SEARCH_URL,
+});

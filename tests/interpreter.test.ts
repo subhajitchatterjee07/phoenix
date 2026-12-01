@@ -93,7 +93,7 @@ it("a summary that fails inside the loop degrades in place; the report still get
 
 // PHX-076: fetch_page in a plan (the board's "done when").
 it("a fetched page's text feeds the next step; a 404 is a permanent failure that degrades (D-52)", async () => {
-  const pages = { fetchPage: async (url: string) => {
+  const pages = { search: async () => { throw new Error("unused"); }, fetchPage: async (url: string) => {
     if (url.endsWith("/missing")) throw new PermanentError(`fetch_page ${url}: HTTP 404`);
     return "St. Mary's: lunch 40 INR";
   } };

@@ -4,7 +4,10 @@ import Fastify from "fastify";
 
 // PHX-076: a fake web for fetch_page (and PHX-077's search). Any path is a page whose text is
 // generated from the path, so it's the same on every fetch; POST /pages sets a path's content;
-// /missing/* is a 404; /redirect/* is a 302 to a host outside any allowlist. GET /stats counts
+// /missing/* is a 404; /redirect/* is a 302 to a host outside any allowlist. GET /search?q= is a
+// search engine (PHX-077): 5 stable results per query linking to this server's own pages (built
+// from the request's Host, so a worker that searched via fake-web:9003 gets fetchable links);
+// POST /search { query: results } overrides a query (results change; replay must not). GET /stats counts
 // requests per path; POST /faults sets 5xx / hang rates (0..1, rolled per request) like the fake LLM.
 type Faults = { rate5xx: number; rateHang: number };
 
@@ -12,8 +15,21 @@ export function buildFakeWeb() {
   const app = Fastify();
   const pages = new Map<string, string>();
   const hits = new Map<string, number>();
+  const searches = new Map<string, unknown[]>();
   let faults: Faults = { rate5xx: 0, rateHang: 0 };
 
+  app.get<{ Querystring: { q?: string } }>("/search", async (req, reply) => {
+    hits.set("/search", (hits.get("/search") ?? 0) + 1);
+    if (Math.random() < faults.rate5xx) return reply.code(503).send("unavailable (fake)");
+    const q = req.query.q ?? "";
+    const slug = q.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+    const results = searches.get(q) ?? (q ? Array.from({ length: 5 }, (_, i) => ({ title: `${q}: result ${i + 1}`, url: `http://${req.headers.host}/pages/${slug}/${i + 1}` })) : []);
+    return { results };
+  });
+  app.post<{ Body: Record<string, unknown[]> }>("/search", async (req) => {
+    for (const [query, results] of Object.entries(req.body ?? {})) searches.set(query, results);
+    return { ok: true };
+  });
   app.get("/*", async (req, reply) => {
     const path = req.url.split("?")[0]!;
     hits.set(path, (hits.get(path) ?? 0) + 1);
@@ -34,6 +50,7 @@ export function buildFakeWeb() {
   app.post("/reset", async () => {
     pages.clear();
     hits.clear();
+    searches.clear();
     faults = { rate5xx: 0, rateHang: 0 };
     return { ok: true };
   });

@@ -20,7 +20,7 @@ it("accepts a valid plan (the fake planner's default) and returns it", () => {
 });
 
 it("an unknown step type: FAILED, and the reason names it (the board's 'done when')", () => {
-  expect(reason([{ id: "s", type: "web_search", args: { query: "fees" } }])).toMatch(/plan\[0\]\.type: unknown step type "web_search" \(known: .*llm_summarize/);
+  expect(reason([{ id: "s", type: "teleport", args: { to: "Pune" } }])).toMatch(/plan\[0\]\.type: unknown step type "teleport" \(known: .*llm_summarize/);
 });
 
 it("the classic planner slip, a misspelled arg: caught before any step runs", () => {

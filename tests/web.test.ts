@@ -15,7 +15,7 @@ beforeAll(async () => {
   host = new URL(await fake.listen({ host: "127.0.0.1", port: 0 })).host;
   await new Promise<void>((done) => silent.listen(0, "127.0.0.1", done));
   silentHost = `127.0.0.1:${(silent.address() as AddressInfo).port}`;
-  web = createWeb({ allowedHosts: [host, silentHost], timeoutMs: 200 });
+  web = createWeb({ allowedHosts: [host, silentHost], timeoutMs: 200, searchUrl: `http://${host}/search` });
 });
 afterAll(async () => {
   await fake.close();
@@ -60,4 +60,20 @@ it("a 404 is permanent; a 503 and a timeout are transient; our own abort is Fenc
   const fetching = web.fetchPage(`http://${silentHost}/x`, lost.signal);
   lost.abort();
   await expect(fetching).rejects.toBeInstanceOf(Fenced);
+});
+
+// PHX-077: web_search.
+it("search: up to 5 ranked results and the top URL, which is fetchable (same host, allowed)", async () => {
+  const found = await web.search("St. Mary's Pune fees");
+  expect(found.results).toHaveLength(5);
+  expect(found.topUrl).toBe(`http://${host}/pages/st-mary-s-pune-fees/1`);
+  expect(await web.fetchPage(found.topUrl)).toMatch(/st-mary-s-pune-fees\/1/);
+});
+
+it("search: no results is permanent; a 503 is transient", async () => {
+  await fake.inject({ method: "POST", url: "/search", payload: { "nothing here": [] } });
+  await expect(web.search("nothing here")).rejects.toThrow(/no results/);
+  await fake.inject({ method: "POST", url: "/faults", payload: { rate5xx: 1 } });
+  await expect(web.search("fees")).rejects.toBeInstanceOf(TransientError);
+  await fake.inject({ method: "POST", url: "/faults", payload: { rate5xx: 0 } });
 });
