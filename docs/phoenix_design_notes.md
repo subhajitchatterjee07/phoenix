@@ -472,3 +472,12 @@ them as not done (extra rule, extra write per step). Visibility comes from logs/
   **saved** results even after the engine's answer changes, with 0 new searches or fetches
   (tested). PLAN_FORMAT's example plan now runs end to end as written; its old arg names
   (`textRef`) were fixed to the registry's (`text`).
+- phoenix-tools, calculate (PHX-055, 1 Dec 2026). The Python MCP server, `tools-server/`
+  (official SDK `mcp==1.27.0`, FastMCP, Streamable HTTP on 8100, `stateless_http` per LLD §6.3
+  rule 4, internal to compose). `calculate` uses a ~20-line stdlib `ast` walker, not
+  `simpleeval`/`sympy`: no dependency for something this small, and the allowlist of node
+  types is visible in one place. Limits found by testing: an exponent cap (`9**9**9` hangs the
+  process, and with it every task waiting on the server) and a 200-character cap; `True + 1`
+  is refused (bools are ints in Python). `requirements.txt` instead of the LLD's
+  `pyproject.toml`: the image's pip (25.0) can't install a dependency group, and a single pin
+  is all we need. CI gets a pytest job; `chaos:p0` makes a real MCP call (2*(3+4) = 14).
