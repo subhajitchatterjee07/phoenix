@@ -72,6 +72,13 @@ services:
       FAKE_LLM_HANG_RATE: ${FAKE_LLM_HANG_RATE:-0}
     ports: ["9001:9001"]
 
+  fake-web:
+    <<: *app
+    command: ["node", "dist/testing/fake-web.js"]
+    environment:
+      FAKE_WEB_PORT: 9003
+    ports: ["9003:9003"]
+
   fake-email:
     <<: *app
     command: ["node", "dist/testing/fake-email.js"]

@@ -90,3 +90,22 @@ it("a summary that fails inside the loop degrades in place; the report still get
   expect(rows.map((r) => r.status)).toEqual(["OK", "ERROR", "OK", "OK"]);
   expect(rows[3].input_hash).toBe(inputHash("write_report", { from: [rows[0].result_inline, "not available (HTTP 404)", rows[2].result_inline] }));
 });
+
+// PHX-076: fetch_page in a plan (the board's "done when").
+it("a fetched page's text feeds the next step; a 404 is a permanent failure that degrades (D-52)", async () => {
+  const pages = { fetchPage: async (url: string) => {
+    if (url.endsWith("/missing")) throw new PermanentError(`fetch_page ${url}: HTTP 404`);
+    return "St. Mary's: lunch 40 INR";
+  } };
+  const plan: PlanItem[] = [
+    { id: "page", type: "fetch_page", args: { url: "http://fake-web:9003/st-marys" } },
+    { id: "gone", type: "fetch_page", args: { url: "http://fake-web:9003/missing" } },
+    { id: "s", type: "llm_summarize", args: { text: "$page", focus: "lunch" } },
+    { id: "report", type: "write_report", args: { from: ["$s", "$gone"] } },
+  ];
+  await runSteps(ctx, plan, { input, results: {} }, { llm, goal: "g", web: pages });
+  const rows = await events();
+  expect(rows.map((r) => [r.step_type, r.status])).toEqual([["fetch_page", "OK"], ["fetch_page", "ERROR"], ["llm_summarize", "OK"], ["write_report", "OK"]]);
+  expect(rows[2].input_hash).toBe(inputHash("llm_summarize", { text: "St. Mary's: lunch 40 INR", focus: "lunch" }));
+  expect(rows[3].input_hash).toBe(inputHash("write_report", { from: [rows[2].result_inline, "not available (fetch_page http://fake-web:9003/missing: HTTP 404)"] }));
+});
