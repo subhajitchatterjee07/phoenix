@@ -4,7 +4,8 @@ import { join } from "node:path";
 import type pg from "pg";
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 import { buildApi } from "../src/api.js";
-import { actionsFor, createCli, menuKey } from "../src/cli.js";
+import { actionsFor, menuKey } from "../src/client.js";
+import { createCli } from "../src/cli.js";
 import { saveEvent } from "../src/queries.js";
 import { createTestDb } from "../testing/test-db.js";
 
@@ -149,25 +150,4 @@ it("each status offers only the actions it allows", () => {
   expect(cmds("RUNNING")).toEqual(["/show", "/watch", "/cancel"]);
   expect(cmds("WAITING_APPROVAL")).toEqual(["/show", "/approve", "/reject", "/cancel"]);
   expect(cmds("DONE")).toEqual(["/show"]);
-});
-
-it("/list in a terminal: pick a task, then an action, and that command runs (here: resume a failed task)", async () => {
-  const id = (await latestTask()).task_id;
-  await db.query("UPDATE tasks SET status = 'FAILED', failure_reason = 'TaskFailed: x' WHERE task_id = $1", [id]);
-  const menus: { title: string; options: string[] }[] = [];
-  const picks = [0, 1]; // the newest task, then its second action: "Resume it"
-  const stop = new AbortController();
-  const c = createCli(url, { out: (l) => lines.push(l), ask: async () => "", choose: async (title, options) => (menus.push({ title, options }), picks.shift() ?? null) }, 10);
-  const running = c.handle("/list", stop.signal);
-  await until(() => printed().includes(`task ${id} resumed`));
-  stop.abort(); // no worker here: stop watching
-  await running;
-  expect(menus[0]!.options[0]).toMatch(new RegExp(`^\\s*${id}\\s+FAILED`));
-  expect(menus[1]).toEqual({ title: `Task ${id} (FAILED): what now?`, options: ["Show its steps and report", "Resume it (saved steps aren't redone)"] });
-  expect((await latestTask()).status).toBe("PENDING");
-  lines = [];
-  let shown = 0;
-  await createCli(url, { out: (l) => lines.push(l), ask: async () => "", choose: async () => (shown++, null) }).handle("/list");
-  expect(shown).toBe(1); // Esc on the task menu: no action menu, nothing run, back to the prompt
-  expect(lines).toEqual([]);
 });

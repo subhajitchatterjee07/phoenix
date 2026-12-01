@@ -1,0 +1,108 @@
+import { render } from "ink-testing-library";
+import { setTimeout as sleep } from "node:timers/promises";
+import { afterEach, expect, it } from "vitest";
+import type { Api, Step, Task } from "../src/client.js";
+import { App } from "../src/tui.js";
+
+// PHX-083: the TUI against a fake API (no server, no LLM). Keys are typed as a user would type them.
+const KEY = { enter: "\r", down: "\u001B[B", escape: "\u001B", ctrlT: "\u0014" };
+type Fake = { tasks: Task[]; steps: Record<number, Step[]>; calls: string[] };
+function fakeApi(f: Fake): Api {
+  const find = (id: number) => f.tasks.find((t) => t.taskId === id)!;
+  return {
+    base: "http://fake",
+    list: async () => [...f.tasks].reverse(),
+    task: async (id) => (f.calls.push(`task ${id}`), { ...find(id) }),
+    steps: async (id) => f.steps[id] ?? [],
+    create: async (goal, input) => {
+      const taskId = f.tasks.length + 1;
+      f.tasks.push({ taskId, goal, status: "PENDING", failureReason: null, tokensUsed: 0 });
+      f.calls.push(`create ${goal} ${JSON.stringify(input)}`);
+      return { taskId };
+    },
+    decide: async (id, approve, by) => (f.calls.push(`decide ${id} ${approve} ${by}`), 9),
+    cancel: async (id, by) => f.calls.push(`cancel ${id} ${by}`),
+    resume: async (id) => f.calls.push(`resume ${id}`),
+  };
+}
+const step = (stepId: number, stepType: string, result: unknown, status = "OK"): Step => ({ stepId, stepType, status, result, error: status === "OK" ? null : String(result), tokens: 5 });
+let app: ReturnType<typeof render> | undefined;
+afterEach(() => app?.unmount());
+const all = () => app!.lastFrame() ?? ""; // in tests Ink renders the permanent (Static) lines into every frame
+const until = (check: () => boolean) => expect.poll(check, { timeout: 3_000, interval: 10 }).toBe(true);
+// One chunk per call, as a paste or a single keypress arrives. (Characters written faster than one
+// render overwrite each other in ink-text-input: no human types that fast, and a paste is one chunk.)
+const type = async (text: string) => {
+  app!.stdin.write(text);
+  await sleep(30);
+};
+
+it("a typed goal runs: its steps print once as readable lines, then the full report and 'done'", async () => {
+  const f: Fake = { tasks: [], steps: {}, calls: [] };
+  app = render(<App api={fakeApi(f)} by="me" pollMs={10} />);
+  await sleep(50);
+  await type("Compare ORCL and NVIDIA");
+  await type(KEY.enter);
+  await until(() => f.calls.some((c) => c.startsWith("create Compare ORCL and NVIDIA {}")));
+  f.tasks[0]!.status = "RUNNING";
+  f.steps[1] = [step(1, "make_plan", [{ id: "s", type: "web_search" }, { id: "report", type: "write_report" }]), step(2, "web_search", { query: "ORCL market cap", topUrl: "https://x.com/orcl", results: [] })];
+  await until(() => all().includes("working on step 3"));
+  f.steps[1]!.push(step(3, "write_report", "## Valuations\nOracle: $560B"));
+  Object.assign(f.tasks[0]!, { status: "DONE", tokensUsed: 4210 });
+  await until(() => all().includes("done · 3 steps · 4,210 tokens"));
+  const out = all();
+  expect(out).toContain("› Compare ORCL and NVIDIA");
+  expect(out).toContain("✓ plan       s (web_search) → report (write_report)");
+  expect(out).toContain("✓ search     ORCL market cap → https://x.com/orcl"); // not raw JSON
+  expect(out).toContain("## Valuations\nOracle: $560B");
+  expect(out.split("✓ search ").length - 1).toBe(1); // printed once although polled many times: no pile-up
+});
+
+it("ctrl-t opens your tasks; ↓ and Enter pick one; its action menu fits its status; Resume calls the API", async () => {
+  const f: Fake = { tasks: [
+    { taskId: 1, goal: "old failed one", status: "FAILED", failureReason: "x", tokensUsed: 9 },
+    { taskId: 2, goal: "newest done one", status: "DONE", failureReason: null, tokensUsed: 9 },
+  ], steps: {}, calls: [] };
+  app = render(<App api={fakeApi(f)} by="me" pollMs={10} />);
+  await sleep(50);
+  await type(KEY.ctrlT);
+  await until(() => app!.lastFrame()!.includes("Your tasks"));
+  expect(app.lastFrame()).toMatch(/❯\s+2\s+DONE\s+newest done one/); // newest first
+  await type(KEY.down);
+  await type(KEY.enter);
+  await until(() => app!.lastFrame()!.includes("Task 1 (FAILED): what now?"));
+  expect(app.lastFrame()).toContain("Resume it (saved steps aren't redone)");
+  await type(KEY.down);
+  await type(KEY.enter);
+  await until(() => f.calls.includes("resume 1"));
+  expect(app.lastFrame()).not.toContain("what now?"); // the overlay is gone
+  expect(app.lastFrame()).toContain("ask Phoenix anything…"); // ctrl-t didn't leave a "t" in the input box
+});
+
+it("a task waiting for approval: y approves it (the input box doesn't swallow the key)", async () => {
+  const f: Fake = { tasks: [{ taskId: 1, goal: "report then ask", status: "WAITING_APPROVAL", failureReason: null, tokensUsed: 9 }], steps: { 1: [step(1, "write_report", "the report")] }, calls: [] };
+  app = render(<App api={fakeApi(f)} by="me" pollMs={10} />);
+  await sleep(50);
+  await type("/show 1");
+  await type(KEY.enter);
+  await until(() => app!.lastFrame()!.includes("Approve the report above"));
+  await type("y");
+  await until(() => f.calls.includes("decide 1 true me"));
+  expect(all()).toContain("approved (step 9)");
+  expect(all()).not.toMatch(/│ › y\s/); // the y went to the approval, not into the input box
+});
+
+it("esc stops watching (no more polling) but doesn't cancel the task", async () => {
+  const f: Fake = { tasks: [{ taskId: 1, goal: "long", status: "RUNNING", failureReason: null, tokensUsed: 0 }], steps: {}, calls: [] };
+  app = render(<App api={fakeApi(f)} by="me" pollMs={10} />);
+  await sleep(50);
+  await type("/watch 1");
+  await type(KEY.enter);
+  await until(() => all().includes("planning…"));
+  await type(KEY.escape);
+  await until(() => all().includes("stopped watching task 1"));
+  const polls = f.calls.length;
+  await sleep(100);
+  expect(f.calls.length).toBe(polls);
+  expect(f.calls.some((c) => c.startsWith("cancel"))).toBe(false);
+});

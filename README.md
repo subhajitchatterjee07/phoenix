@@ -131,26 +131,25 @@ curl -s localhost:8000/tasks/1/outbox           # the email: PENDING → SENT
 
 ### Or just talk to it in the terminal
 
+`npm run phoenix` opens a Codex-style terminal app: type a goal, and the plan and each step appear
+once as they're saved (a spinner shows the step in flight), then the report.
+
 ```text
-$ npm run phoenix
-Phoenix. Type a goal, or /help.
-phoenix> /attach nvda.txt orcl.txt
-phoenix> Compare the valuations of NVIDIA and Oracle
-task 1520 · planning…
-  ✓ 1 plan: for each of $input.sources: [summary (llm_summarize)] → report (write_report) → ok (request_approval)
-  ✓ 2 llm_summarize    NVIDIA: …
-  ✓ 3 llm_summarize    Oracle: …
-  ✓ 4 write_report     …
-══ Report ══ …
-  ? approve and continue? [y = approve / n = reject / Enter = decide later] y
-  ✓ 5 request_approval APPROVED by you
-  ✓ DONE · 5 steps · 974 tokens
-phoenix> /list
+› Compare the valuations of Oracle and NVIDIA
+  ✓ plan       search ×2 → summarise ×2 → report
+  ✓ search     Oracle ORCL market cap → https://companiesmarketcap.com/oracle/marketcap/
+  ✓ summarise  Oracle's market cap is about $560B …
+  ⠋ working on step 5…
+╭──────────────────────────────────────────────────────────────╮
+│ › ask Phoenix anything…                                       │
+╰──────────────────────────────────────────────────────────────╯
+  ctrl-t tasks · esc stop watching · ctrl-c quit · task 1531 running · 4,210 tok
 ```
 
-`/list` opens a picker: choose a task with ↑/↓ and Enter, then what to do with it (show, watch,
-resume, cancel, approve or reject, whichever its status allows). Attached files become the task's sources. Ctrl-C only stops watching: the task keeps running on the
-workers, and `/watch <id>`, `/show <id>`, `/approve <id>` pick it up later, even after a restart.
+**ctrl-t** lists your tasks: pick one with ↑/↓ and Enter, then show, watch, resume, cancel, approve
+or reject it, whichever its status allows. An approval is a `y` / `n` keypress. **esc** only stops
+watching: the task keeps running on the workers, even if you quit. `/attach <files>` sends files as
+the next goal's sources. (Scripts and piped input get a plain line-by-line chat instead.)
 
 **Live web search.** `web_search` uses a fake search engine by default. Add `WEB_SEARCH=tavily` to `.env`
 for real results from [Tavily](https://tavily.com) (keyless and rate-limited; add `TAVILY_API_KEY` for
@@ -208,7 +207,7 @@ TypeScript on Node 22 · Postgres 16 (the only queue, no broker) · Fastify · z
 logs) · vitest · Docker Compose · GitHub Actions · OpenAI-compatible LLM client (OpenRouter).
 
 ```
-src/        cli.ts (the terminal chat) · api.ts · worker.ts · dispatcher.ts · step.ts (replay engine) · heartbeat.ts
+src/        tui.tsx (the terminal app) · cli.ts · client.ts · api.ts · worker.ts · dispatcher.ts · step.ts (replay engine) · heartbeat.ts
             queries.ts (every SQL statement) · planner.ts · plan.ts (validation) · interpreter.ts
             resolve.ts · steps.ts (step runners) · registry.ts · workflows.ts (v1) · workflow-v2.ts
 tools-server/  server.py (Python MCP server: calculate) · test_server.py
