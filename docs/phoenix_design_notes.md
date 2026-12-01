@@ -554,3 +554,10 @@ them as not done (extra rule, extra write per step). Visibility comes from logs/
   code continues past its old failure (1525 could). Cost of a cancel: at most the one call in
   flight. The state-machine diagram (docs/Phoenix_Task_State_Machine.png) predates CANCELLED.
   Also: seed.test now uses a throwaway DB (it burned one main-DB task id per test run).
+- Arrow-key picker (PHX-082, 1 Dec 2026, post-v1.0). Typing a task id was easy to get wrong: a
+  bare `1525` at the prompt became a new task whose goal was "1525" (task 1530). Decided (your
+  call): a picker like Claude Code's. In a terminal, `/list` shows a ↑/↓ menu of recent tasks,
+  then a menu of only the actions that task's status allows; each choice runs the existing
+  command (`/resume 1525`…), so there is one code path. Built on readline's own keypress events
+  (its handler is set aside while a menu is open, so keys don't echo); no new dependency. Piped
+  input and the startup list stay plain text.

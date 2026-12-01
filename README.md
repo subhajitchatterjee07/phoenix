@@ -148,7 +148,8 @@ task 1520 · planning…
 phoenix> /list
 ```
 
-Attached files become the task's sources. Ctrl-C only stops watching: the task keeps running on the
+`/list` opens a picker: choose a task with ↑/↓ and Enter, then what to do with it (show, watch,
+resume, cancel, approve or reject, whichever its status allows). Attached files become the task's sources. Ctrl-C only stops watching: the task keeps running on the
 workers, and `/watch <id>`, `/show <id>`, `/approve <id>` pick it up later, even after a restart.
 
 **Live web search.** `web_search` uses a fake search engine by default. Add `WEB_SEARCH=tavily` to `.env`
