@@ -524,12 +524,13 @@ while (true) {
 
 | Method | Path | Does |
 |---|---|---|
-| POST | `/tasks` | body `{ goal, input, maxSteps?, tokenBudget? }` (`input` checked with the workflow's own schema, D-39) → insert PENDING → `201 { taskId }`; a bad body → `400 { error }` naming the field |
+| POST | `/tasks` | body `{ goal, input, maxSteps?, tokenBudget? }` (`input` checked with the workflow's own schema, D-39) → insert PENDING → `201 { taskId }`; a bad body → `400 { error }` naming the field. PHX-085: optional `mode: "auto" | "approve"` (default `auto`); `GET /tasks/:id` adds `mode` and `waitingFor` (while WAITING_APPROVAL: `{ kind: "plan", plan }`, `{ kind: "step", stepType, args }` or `{ kind: "report" }`) |
 | GET | `/tasks?limit=10` | PHX-078: the most recent tasks, newest first (limit 1–100): `taskId, goal, status, failureReason, tokensUsed` (the terminal's `/list`) |
 | GET | `/tasks/:id` | status, failureReason, tokensUsed |
 | POST | `/tasks/:id/cancel` | PHX-081: `{ by? }`; PENDING / RUNNING / WAITING_APPROVAL → **CANCELLED** (`failure_reason` "cancelled by …"); else 409. A RUNNING worker isn't told: its next renew / save is refused (they require RUNNING), so it drops the task (rule 5) |
 | POST | `/tasks/:id/resume` | PHX-081: CANCELLED / FAILED → PENDING (owner, lease, reason cleared); else 409. A worker claims it with a new token and replays: saved steps aren't redone |
 | POST | `/tasks/:id/replan` | PHX-084: a DONE / FAILED / CANCELLED task runs again as a **new** PENDING task (same goal, input, max_steps, token_budget; current workflow version) → `201 { taskId }`; else 409 |
+| POST | `/tasks/:id/steps/:step/revise` | PHX-085: `{ decidedBy, comment }` (comment required): a plan under review is re-planned from the comment (decision `CHANGES`); 409 if the task is waiting on a step or report, not a plan |
 | GET | `/tasks/:id/steps` | events rows in step order: `stepId, stepType, status, result, error, attempts, tokens, createdAt` |
 | GET | `/tasks/:id/outbox` | delivery status of side effects: `stepId, kind, guarantee, recipient, status, attempts, lastError, nextAttemptAt, sentAt` (no payload) |
 | POST | `/tasks/:id/steps/:step/approve` | §5.7 with APPROVED → `200` or `409` |

@@ -294,10 +294,13 @@ export async function random(ctx: StepContext): Promise<number> {
  *  nothing, so the step "never happened". After the API records a decision and a worker claims the
  *  task again, the replay gets here, finds it, and step() saves it. */
 export async function requestApproval<A>(ctx: StepContext, args: A): Promise<Decision> {
-  return expectOk(await step(ctx, "request_approval", args, async (_args, { stepId }) => {
+  // PHX-085: a plan review or a step gate says what it's about ({ kind, ... }); it's kept on the
+  // parked task (waiting_for) and, for a step, in the saved decision, so "skipped: search …" shows.
+  const kind = (args as { kind?: string }).kind;
+  return expectOk(await step(ctx, "request_approval", args, async (a, { stepId }) => {
     const decision = await loadDecision(ctx.taskId, stepId, ctx.db);
-    if (decision) return { value: decision };
-    if (!(await parkForApproval(ctx.taskId, ctx.token, ctx.db))) throw new Fenced(`task ${ctx.taskId}: not mine any more, can't park`);
+    if (decision) return { value: kind === "step" ? { ...decision, about: a } : kind === "plan" ? { ...decision, about: { kind } } : decision };
+    if (!(await parkForApproval(ctx.taskId, ctx.token, ctx.db, kind ? a : { kind: "report" }))) throw new Fenced(`task ${ctx.taskId}: not mine any more, can't park`);
     throw new Suspend(`task ${ctx.taskId} step ${stepId}: waiting for approval`);
   }));
 }

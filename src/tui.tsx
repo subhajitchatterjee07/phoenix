@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { Box, render, Static, Text, useApp, useInput } from "ink";
 import TextInput from "ink-text-input";
 import { useEffect, useRef, useState } from "react";
-import { actionsFor, asText, cut, friendlyError, menuKey, oneLine, planRejected, planText, type Api, type PlanItem, type Step, type Task } from "./client.js";
+import { actionsFor, asText, cut, friendlyError, menuKey, oneLine, planRejected, planText, type Api, type Mode, type PlanItem, type Step, type Task } from "./client.js";
 
 // PHX-083: Phoenix as a full-screen-feeling TUI, Codex style. Finished things (your goal, each
 // saved step, the report) are printed ONCE into the terminal's scrollback via <Static> and never
@@ -17,7 +17,14 @@ const LABEL: Record<string, string> = {
   make_plan: "plan", web_search: "search", fetch_page: "read", llm_summarize: "summarise", write_report: "report",
   request_approval: "approval", send_email: "email", calculate: "calculate", mcp_tool: "tool",
 };
-const HELP = "Type a goal and press Enter. ctrl-t: your tasks · esc: stop watching · /attach <files> · /resume <id> · /replan <id> · /cancel <id> · /quit";
+const HELP = "Type a goal and press Enter. shift-tab: approval / auto mode · ctrl-t: your tasks · esc: stop watching · /attach <files> · /resume <id> · /replan <id> · /cancel <id> · /quit";
+
+/** A step's arguments in a few words: the query, the URL, the expression… */
+const gist = (args: Record<string, unknown>) =>
+  cut(Array.isArray(args.from) ? `from ${args.from.map((f) => String(f).replace(/^\$/, "")).join(", ")}` : String(args.query ?? args.url ?? args.expression ?? args.to ?? args.focus ?? oneLine(args)), 70);
+/** A plan as numbered lines, for review. */
+export const planLines = (plan: PlanItem[]) =>
+  plan.map((p, i) => `${String(i + 1).padStart(2)}. ${p.forEach ? `for each of ${p.forEach}: ${planText(p.do ?? [])}` : `${(LABEL[p.type ?? ""] ?? p.type ?? "").padEnd(10)} ${gist((p as { args?: Record<string, unknown> }).args ?? {})}`}`);
 
 /** A saved step as one readable line: what it did, not its raw JSON. */
 export function describe(s: Step): string {
@@ -29,11 +36,27 @@ export function describe(s: Step): string {
   if (s.stepType === "write_report") return "written (below)";
   return oneLine(s.result);
 }
-const stepItem = (taskId: number, s: Step): Item => ({
-  key: `${taskId}:${s.stepId}`,
-  text: `  ${s.status === "OK" ? "✓" : "✗"} ${(LABEL[s.stepType] ?? s.stepType).padEnd(10)} ${cut(describe(s), (process.stdout.columns || 100) - 16)}`,
-  ...(s.status === "OK" ? {} : { color: "red" }),
-});
+const width = () => (process.stdout.columns || 100) - 16;
+/** One saved step as a history line, or null when it adds nothing (an approved step gate: the step itself follows). */
+function stepItem(taskId: number, s: Step): Item | null {
+  const key = `${taskId}:${s.stepId}`;
+  const about = (s.result as { about?: { kind: string; stepType?: string; args?: Record<string, unknown> } } | null)?.about;
+  if (s.stepType === "request_approval" && about?.kind === "step") {
+    const r = s.result as { decision: string; decidedBy: string };
+    if (r.decision === "APPROVED") return null;
+    return { key, text: `  ⤼ skipped    ${LABEL[about.stepType ?? ""] ?? about.stepType} ${cut(gist(about.args ?? {}), width() - 10)}  (by ${r.decidedBy})`, color: "yellow" };
+  }
+  if (s.stepType === "request_approval" && about?.kind === "plan") {
+    const r = s.result as { decision: string; decidedBy: string; comment: string | null };
+    if (r.decision === "CHANGES") return { key, text: `  ↻ changes    ${cut(r.comment ?? "", width())}  (asked by ${r.decidedBy})`, color: "cyan" };
+    return { key, text: `  ✓ plan       ${r.decision.toLowerCase()} by ${r.decidedBy}`, ...(r.decision === "APPROVED" ? {} : { color: "red" }) };
+  }
+  return {
+    key,
+    text: `  ${s.status === "OK" ? "✓" : "✗"} ${(LABEL[s.stepType] ?? s.stepType).padEnd(10)} ${cut(describe(s), width())}`,
+    ...(s.status === "OK" ? {} : { color: "red" }),
+  };
+}
 
 export function App({ api, by, pollMs = 1_000 }: { api: Api; by: string; pollMs?: number }) {
   const { exit } = useApp();
@@ -45,6 +68,8 @@ export function App({ api, by, pollMs = 1_000 }: { api: Api; by: string; pollMs?
   const [overlay, setOverlay] = useState<Overlay | null>(null);
   const [attached, setAttached] = useState<string[]>([]);
   const [frame, setFrame] = useState(0);
+  const [mode, setMode] = useState<Mode>("approve"); // new tasks' mode (PHX-085); shift-tab toggles
+  const [changing, setChanging] = useState(false); // typing "what should change?" for a plan review
   const printed = useRef(new Set<string>()); // Static items are append-only: never print one twice
   const typed = useRef(""); // the input as last rendered, to undo the "t" the text box takes from ctrl-t
   typed.current = input;
@@ -72,7 +97,8 @@ export function App({ api, by, pollMs = 1_000 }: { api: Api; by: string; pollMs?
         if (!live) return;
         const out: Item[] = [{ key: `${current}:goal`, text: `› ${t.goal}`, bold: true }];
         for (const s of steps) {
-          out.push(stepItem(current, s));
+          const line = stepItem(current, s);
+          if (line) out.push(line);
           if (s.stepType === "write_report" && s.status === "OK") out.push({ key: `${current}:${s.stepId}:report`, text: `\n${asText(s.result)}\n` });
         }
         if (t.status === "DONE") out.push({ key: `${current}:end`, text: `  ✓ done · ${steps.length} steps · ${t.tokensUsed.toLocaleString()} tokens`, color: "green" });
@@ -123,7 +149,7 @@ export function App({ api, by, pollMs = 1_000 }: { api: Api; by: string; pollMs?
       } else if (cmd === "/approve" || cmd === "/reject") {
         const step = await api.decide(id, cmd === "/approve", by);
         add(note(`${cmd === "/approve" ? "approved" : "rejected"} (step ${step})`, cmd === "/approve" ? "green" : "yellow"));
-        follow(id);
+        if (current !== id) follow(id); // already watching it: keep going, don't print it all again
       }
     } catch (err) {
       add(note(friendlyError(err, api.base), "red"));
@@ -133,6 +159,17 @@ export function App({ api, by, pollMs = 1_000 }: { api: Api; by: string; pollMs?
   async function submit(text: string) {
     const line = text.trim();
     setInput("");
+    if (changing) {
+      // The answer to "what should change?" in a plan review: the plan is re-made from it.
+      setChanging(false);
+      if (!line || current === null) return;
+      try {
+        await api.revise(current, line, by);
+      } catch (err) {
+        add(note(friendlyError(err, api.base), "red"));
+      }
+      return;
+    }
     if (!line) return;
     const [cmd = "", ...args] = line.split(/\s+/);
     const id = Number(args[0]);
@@ -147,7 +184,7 @@ export function App({ api, by, pollMs = 1_000 }: { api: Api; by: string; pollMs?
       }
       if (["/show", "/watch", "/resume", "/replan", "/cancel", "/approve", "/reject"].includes(cmd) && id) return await run(cmd, id);
       if (cmd.startsWith("/")) return add(note(`unknown command ${cmd}`, "yellow"));
-      const { taskId } = await api.create(line, attached.length ? { sources: attached } : {});
+      const { taskId } = await api.create(line, attached.length ? { sources: attached } : {}, mode);
       setAttached([]);
       follow(taskId);
     } catch (err) {
@@ -181,7 +218,10 @@ export function App({ api, by, pollMs = 1_000 }: { api: Api; by: string; pollMs?
       setInput(typed.current);
       return void openTasks().catch((err: unknown) => add(note(friendlyError(err, api.base), "red")));
     }
-    if (waiting && (ch === "y" || ch === "n")) return void run(ch === "y" ? "/approve" : "/reject", current);
+    if (key.shift && key.tab) return setMode((m) => (m === "approve" ? "auto" : "approve"));
+    if (changing && key.escape) return setChanging(false);
+    if (waiting && !changing && (ch === "y" || ch === "n")) return void run(ch === "y" ? "/approve" : "/reject", current);
+    if (waiting && !changing && ch === "c" && task.waitingFor?.kind === "plan") return setChanging(true);
     if (key.escape && current !== null) {
       add(note(`stopped watching task ${current}; it keeps running (ctrl-t to come back)`, "gray"));
       setCurrent(null);
@@ -200,7 +240,25 @@ export function App({ api, by, pollMs = 1_000 }: { api: Api; by: string; pollMs?
       </Static>
       {current !== null && !task && <Text color="cyan">{`  ${SPINNER[frame % SPINNER.length]} starting…`}</Text>}
       {working && <Text color="cyan">{`  ${SPINNER[frame % SPINNER.length]} ${task.status === "PENDING" ? "waiting for a worker…" : saved ? `working on step ${saved + 1}…` : "planning…"}`}</Text>}
-      {waiting && (
+      {waiting && task.waitingFor?.kind === "plan" && (
+        <Box flexDirection="column" borderStyle="round" borderColor="yellow" paddingX={1}>
+          <Text bold>The plan</Text>
+          {planLines(task.waitingFor.plan).map((l) => (
+            <Text key={l} wrap="truncate-end">{l}</Text>
+          ))}
+          <Text>
+            {changing ? "What should change? Type it below and press Enter (esc: back)" : <>Run this plan? <Text bold>y</Text> approve · <Text bold>n</Text> reject · <Text bold>c</Text> suggest changes · <Text bold>esc</Text> decide later</>}
+          </Text>
+        </Box>
+      )}
+      {waiting && task.waitingFor?.kind === "step" && (
+        <Box borderStyle="round" borderColor="yellow" paddingX={1}>
+          <Text wrap="truncate-end">
+            Run {LABEL[task.waitingFor.stepType] ?? task.waitingFor.stepType} <Text bold>{gist(task.waitingFor.args)}</Text>? <Text bold>y</Text> run · <Text bold>n</Text> skip · <Text bold>esc</Text> decide later
+          </Text>
+        </Box>
+      )}
+      {waiting && task.waitingFor?.kind !== "plan" && task.waitingFor?.kind !== "step" && (
         <Box borderStyle="round" borderColor="yellow" paddingX={1}>
           <Text>
             Approve the report above and continue? <Text bold>y</Text> approve · <Text bold>n</Text> reject · <Text bold>esc</Text> decide later
@@ -220,12 +278,14 @@ export function App({ api, by, pollMs = 1_000 }: { api: Api; by: string; pollMs?
           ))}
         </Box>
       )}
-      <Box borderStyle="round" borderColor={overlay || waiting ? "gray" : "cyan"} paddingX={1}>
+      <Box borderStyle="round" borderColor={overlay || (waiting && !changing) ? "gray" : "cyan"} paddingX={1}>
         <Text color="cyan">› </Text>
-        <TextInput value={input} onChange={setInput} onSubmit={(v) => void submit(v)} focus={!overlay && !waiting} placeholder="ask Phoenix anything…" />
+        <TextInput value={input} onChange={setInput} onSubmit={(v) => void submit(v)} focus={!overlay && (!waiting || changing)} placeholder={changing ? "what should change in the plan?" : "ask Phoenix anything…"} />
       </Box>
       <Text dimColor>
-        {`  ctrl-t tasks · esc stop watching · ctrl-c quit${attached.length ? ` · ${attached.length} file(s) attached` : ""}${task ? ` · task ${task.taskId} ${task.status.toLowerCase()} · ${task.tokensUsed.toLocaleString()} tok` : ""}`}
+        {"  "}
+        <Text color={mode === "approve" ? "yellow" : "green"}>{mode === "approve" ? "approval mode" : "auto mode"}</Text>
+        {` (shift-tab) · ctrl-t tasks · esc stop watching · ctrl-c quit${attached.length ? ` · ${attached.length} file(s) attached` : ""}${task ? ` · task ${task.taskId} ${task.status.toLowerCase()} · ${task.tokensUsed.toLocaleString()} tok` : ""}`}
       </Text>
     </>
   );
