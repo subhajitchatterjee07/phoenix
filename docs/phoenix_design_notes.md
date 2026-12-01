@@ -545,3 +545,12 @@ them as not done (extra rule, extra write per step). Visibility comes from logs/
   so summarising search results has facts in it, not just titles. Also: Ctrl-C / Ctrl-D at the
   REPL prompt left a pending readline question, so Node exited with code 13 and an "unsettled
   top-level await" warning; the REPL now exits cleanly on close.
+- Cancel and resume (PHX-081, 1 Dec 2026, D-58). Decided (your call): a new status, CANCELLED
+  (migration 004), not FAILED-with-a-reason, so cancelled and broken tasks stay distinct. Cancel:
+  PENDING / RUNNING / WAITING_APPROVAL → CANCELLED. The running worker needs no new signal: renew
+  and every guarded save require status RUNNING, so its next heartbeat fails, the abort signal
+  fires, and it drops the task (rule 5). Resume: CANCELLED / FAILED → PENDING; a worker claims it
+  with a new token and replays, so saved steps cost nothing. A FAILED task resumed under fixed
+  code continues past its old failure (1525 could). Cost of a cancel: at most the one call in
+  flight. The state-machine diagram (docs/Phoenix_Task_State_Machine.png) predates CANCELLED.
+  Also: seed.test now uses a throwaway DB (it burned one main-DB task id per test run).

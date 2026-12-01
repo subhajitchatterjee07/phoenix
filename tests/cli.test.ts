@@ -121,3 +121,16 @@ it("a stack that isn't up gets a plain-English hint, and the REPL keeps going", 
   expect(await c.handle("/list")).toBe(true);
   expect(printed()).toContain("can't reach the API at http://127.0.0.1:1 (is the stack up? docker compose up -d)");
 });
+
+it("/cancel stops a task; watching it shows CANCELLED with the /resume hint", async () => {
+  const c = cli();
+  const stop = new AbortController();
+  const running = c.handle("cancel me", stop.signal);
+  await until(() => printed().includes("planning…"));
+  const id = (await latestTask()).task_id;
+  await c.handle(`/cancel ${id}`);
+  await running;
+  expect(printed()).toContain(`cancelled task ${id}`);
+  expect(printed()).toContain(`✗ CANCELLED: cancelled by`);
+  expect(printed()).toContain(`(/resume ${id} to continue)`);
+});

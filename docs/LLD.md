@@ -522,6 +522,8 @@ while (true) {
 | POST | `/tasks` | body `{ goal, input, maxSteps?, tokenBudget? }` (`input` checked with the workflow's own schema, D-39) → insert PENDING → `201 { taskId }`; a bad body → `400 { error }` naming the field |
 | GET | `/tasks?limit=10` | PHX-078: the most recent tasks, newest first (limit 1–100): `taskId, goal, status, failureReason, tokensUsed` (the terminal's `/list`) |
 | GET | `/tasks/:id` | status, failureReason, tokensUsed |
+| POST | `/tasks/:id/cancel` | PHX-081: `{ by? }`; PENDING / RUNNING / WAITING_APPROVAL → **CANCELLED** (`failure_reason` "cancelled by …"); else 409. A RUNNING worker isn't told: its next renew / save is refused (they require RUNNING), so it drops the task (rule 5) |
+| POST | `/tasks/:id/resume` | PHX-081: CANCELLED / FAILED → PENDING (owner, lease, reason cleared); else 409. A worker claims it with a new token and replays: saved steps aren't redone |
 | GET | `/tasks/:id/steps` | events rows in step order: `stepId, stepType, status, result, error, attempts, tokens, createdAt` |
 | GET | `/tasks/:id/outbox` | delivery status of side effects: `stepId, kind, guarantee, recipient, status, attempts, lastError, nextAttemptAt, sentAt` (no payload) |
 | POST | `/tasks/:id/steps/:step/approve` | §5.7 with APPROVED → `200` or `409` |

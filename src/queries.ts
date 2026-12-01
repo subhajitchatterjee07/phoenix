@@ -117,6 +117,33 @@ export async function claim(me: string, db: Pick<pg.Pool, "query"> = pool, versi
   return rows[0] ?? null;
 }
 
+/**
+ * PHX-081: a person stops a task. A RUNNING worker isn't told: its next renew or save is refused
+ * (they require status RUNNING), so it aborts and drops the task (rule 5). null = nothing to cancel.
+ */
+export async function cancelTask(taskId: number, by: string, db: Pick<pg.Pool, "query"> = pool): Promise<string | null> {
+  const { rows } = await db.query<{ status: string }>(
+    `UPDATE tasks SET status = 'CANCELLED', owner = NULL, lease_expires_at = NULL, failure_reason = $2, updated_at = now()
+     WHERE task_id = $1 AND status IN ('PENDING', 'RUNNING', 'WAITING_APPROVAL') RETURNING status`,
+    [taskId, `cancelled by ${by}`],
+  );
+  return rows[0]?.status ?? null;
+}
+
+/**
+ * PHX-081: run a CANCELLED or FAILED task again. Back to PENDING; a worker claims it (new fencing
+ * token) and replays: saved steps return their results for free, and it carries on from the first
+ * unfinished one. null = not resumable.
+ */
+export async function resumeTask(taskId: number, db: Pick<pg.Pool, "query"> = pool): Promise<string | null> {
+  const { rows } = await db.query<{ status: string }>(
+    `UPDATE tasks SET status = 'PENDING', owner = NULL, lease_expires_at = NULL, failure_reason = NULL, updated_at = now()
+     WHERE task_id = $1 AND status IN ('CANCELLED', 'FAILED') RETURNING status`,
+    [taskId],
+  );
+  return rows[0]?.status ?? null;
+}
+
 /** LLD §5.3: extend my lease. false = 0 rows: my token is stale (someone claimed it) or it isn't RUNNING. */
 export async function renew(taskId: number, token: number, db: Pick<pg.Pool, "query"> = pool): Promise<boolean> {
   const { rowCount } = await db.query(
