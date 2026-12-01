@@ -45,8 +45,8 @@ const ConfigSchema = z.object({
   // Defaults point at the fake email server (PHX-029); the timeout bounds the outbox row lock.
   EMAIL_BASE_URL: z.url().default("http://localhost:9002"),
   EMAIL_TIMEOUT_MS: positiveInt().default(10_000),
-  // PHX-076 fetch_page: only these host:port pairs may be fetched (SSRF guard, D-52). Default:
-  // the fake web server (local and in compose). The open web means listing hosts explicitly.
+  // fetch_page (D-52, D-56): these host:port pairs are trusted even though they're private (the fake
+  // web, local and in compose). Any other host must be public: http(s), port 80/443, public IPs only.
   WEB_ALLOWED_HOSTS: z.string().default("localhost:9003,fake-web:9003"),
   WEB_TIMEOUT_MS: positiveInt().default(10_000),
   WEB_SEARCH_URL: z.url().default("http://localhost:9003/search"), // PHX-077: the fake's search

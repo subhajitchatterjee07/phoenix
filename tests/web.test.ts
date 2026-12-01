@@ -2,7 +2,7 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { Fenced, PermanentError, TransientError } from "../src/step.js";
-import { createWeb, pageText } from "../src/tools/web.js";
+import { createWeb, isPublic, pageText, type Resolve } from "../src/tools/web.js";
 import { buildFakeWeb } from "../testing/fake-web.js";
 
 const fake = buildFakeWeb();
@@ -15,7 +15,10 @@ beforeAll(async () => {
   host = new URL(await fake.listen({ host: "127.0.0.1", port: 0 })).host;
   await new Promise<void>((done) => silent.listen(0, "127.0.0.1", done));
   silentHost = `127.0.0.1:${(silent.address() as AddressInfo).port}`;
-  web = createWeb({ allowedHosts: [host, silentHost], timeoutMs: 200, searchUrl: `http://${host}/search` });
+  // A fake DNS for names the tests invent; anything else (none expected) would be a real lookup.
+  const names: Record<string, string[]> = { "internal.test": ["10.0.0.5"], "mixed.test": ["93.184.216.34", "127.0.0.1"], "public.test": ["93.184.216.34"] };
+  const resolve: Resolve = async (name) => (names[name] ?? []).map((address) => ({ address, family: 4 }));
+  web = createWeb({ allowedHosts: [host, silentHost], timeoutMs: 200, searchUrl: `http://${host}/search` }, resolve);
 });
 afterAll(async () => {
   await fake.close();
@@ -34,20 +37,40 @@ it("caps the text at 20,000 characters (results must stay under the 64 KB inline
 });
 
 it.each([
-  ["a host that isn't allowed (SSRF: the metadata service)", "http://169.254.169.254/latest/meta-data", /host 169\.254\.169\.254 is not in WEB_ALLOWED_HOSTS/],
-  ["an internal service", "http://postgres:5432/", /host postgres:5432 is not in WEB_ALLOWED_HOSTS/],
+  ["the cloud metadata service (an IP literal)", "http://169.254.169.254/latest/meta-data", /169\.254\.169\.254 is a private address/],
+  ["IPv6 loopback", "http://[::1]/", /::1 is a private address/],
+  ["IPv4 loopback written as IPv6", "http://[::ffff:127.0.0.1]/", /is a private address/],
+  ["loopback written as a decimal number", "http://2130706433/", /127\.0\.0\.1 is a private address/],
+  ["a name that resolves to a private IP", "http://internal.test/", /internal\.test resolves to 10\.0\.0\.5, a private address/],
+  ["a name with one public and one private IP (rebinding-style)", "http://mixed.test/", /mixed\.test resolves to 127\.0\.0\.1, a private address/],
+  ["a public host on a non-web port", "http://public.test:5432/", /port 5432 is not allowed/],
   ["a non-http scheme", "file:///etc/passwd", /only http\(s\)/],
   ["not a URL", "schools near me", /not a URL/],
-])("refuses %s, permanently, before any request", async (_, url, why) => {
-  const before = (await fake.inject({ url: "/stats" })).json();
+])("refuses %s, permanently, before any connection", async (_, url, why) => {
   const fetching = web.fetchPage(url);
   await expect(fetching).rejects.toBeInstanceOf(PermanentError);
   await expect(fetching).rejects.toThrow(why);
-  expect((await fake.inject({ url: "/stats" })).json()).toEqual(before);
 });
 
-it("does not follow a redirect (an allowed host must not bounce us to another host)", async () => {
-  await expect(web.fetchPage(`http://${host}/redirect/x`)).rejects.toThrow(/HTTP 302 redirect not followed/);
+it.each([
+  ["8.8.8.8", true], ["93.184.216.34", true], ["2606:4700::1111", true],
+  ["10.1.2.3", false], ["127.0.0.1", false], ["169.254.169.254", false], ["172.20.0.5", false], ["192.168.1.1", false],
+  ["100.64.0.1", false], ["0.0.0.0", false], ["::1", false], ["fe80::1", false], ["fd00::1", false], ["::ffff:10.0.0.1", false],
+])("isPublic(%s) = %s", (ip, expected) => {
+  expect(isPublic(ip)).toBe(expected);
+});
+
+it("follows redirects, checking every hop: to an allowed page works; to a private host is refused; a loop stops", async () => {
+  await fake.inject({ method: "POST", url: "/pages", payload: { "/after": "<p>landed</p>" } });
+  const to = (target: string) => `http://${host}/redirect-to?url=${encodeURIComponent(target)}`;
+  expect(await web.fetchPage(to(`http://${host}/after`))).toBe("landed");
+  await expect(web.fetchPage(to("http://internal.test/admin"))).rejects.toThrow(/internal\.test resolves to 10\.0\.0\.5, a private address/);
+  await expect(web.fetchPage(to("http://169.254.169.254/"))).rejects.toThrow(/private address/);
+  await expect(web.fetchPage(`http://${host}/loop`)).rejects.toThrow(/more than 5 redirects/);
+});
+
+it("refuses a page that isn't text", async () => {
+  await expect(web.fetchPage(`http://${host}/binary/report.pdf`)).rejects.toThrow(/not a text page \(application\/octet-stream\)/);
 });
 
 it("a 404 is permanent; a 503 and a timeout are transient; our own abort is Fenced", async () => {
