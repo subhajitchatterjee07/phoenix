@@ -31,11 +31,20 @@ export function plannerPrompt(): string {
 /** Corrections the planner gets after an invalid plan, inside the same step (PHX-084, D-60). */
 export const PLAN_CORRECTIONS = 2;
 
-export async function makePlan(ctx: StepContext, task: { goal: string; input: unknown }, llm: Llm): Promise<unknown> {
-  const planned = await step(ctx, "make_plan", { goal: task.goal, input: task.input }, async (a, meta) => {
+/** A reviewer's change request (PHX-085): the plan they saw, and what they want different. */
+export type Revision = { previous: unknown; feedback: string };
+
+export async function makePlan(ctx: StepContext, task: { goal: string; input: unknown }, llm: Llm, revision?: Revision): Promise<unknown> {
+  // A revision is its own saved step (its args include the old plan and the feedback), so replay
+  // walks plan → review → revised plan → review exactly as it happened.
+  const planned = await step(ctx, "make_plan", { goal: task.goal, input: task.input, ...(revision ? { revision } : {}) }, async (a, meta) => {
     const messages: ChatMessage[] = [
       { role: "system", content: plannerPrompt() },
       { role: "user", content: JSON.stringify({ goal: a.goal, input: a.input }) },
+      ...(revision ? [
+        { role: "assistant" as const, content: JSON.stringify(revision.previous) },
+        { role: "user" as const, content: `The reviewer wants changes: ${revision.feedback}. Return the revised plan, JSON only.` },
+      ] : []),
     ];
     let tokens = 0;
     for (let tries = 0; ; tries++) {

@@ -582,3 +582,17 @@ them as not done (extra rule, extra write per step). Visibility comes from logs/
   Also found while testing: ctrl-t's stray "t" was restored on a setTimeout, a race. Under load an
   Enter could submit "t" as a goal (the flaky test showed a task "t"). Now undone in the same
   keypress; a test checks no frame ever shows it.
+- Approval mode (PHX-085, 2 Dec 2026, D-61). Decided (your calls): per-task mode, `auto` (as
+  before; the API's default, so chaos, metrics and the README's curl stay unchanged) or `approve`
+  (the app's default; shift-tab switches). In approve mode: (1) the plan is reviewed: approve,
+  reject (fails the task), or CHANGES with a comment, which re-plans in the same task (the old plan
+  + feedback go back to the planner; the revised plan is a new saved step, reviewed again);
+  (2) steps that act (web_search, fetch_page, calculate, mcp_tool, send_email) ask first; "no"
+  SKIPS the step: its value becomes "not available (skipped by …)", the same path as a failed
+  fetch, and the task goes on. Migration 005: tasks.mode, tasks.waiting_for (what a parked task
+  asks, so the app can show it and decide() knows a rejected *step* means skip, not fail),
+  decisions.decision + CHANGES. Every review and gate is a request_approval step, so replay takes
+  the same turns. Auto mode is byte-for-byte the old path, so in-flight tasks need no new workflow
+  version. Also: README screenshots generated from the real app (`npm run screenshots`) with task
+  1533's saved steps as the fixture, rendered to SVG; checked in headless Chrome (ImageMagick and
+  cairosvg mis-render tspans and font lists, which is a renderer problem, not the SVG).

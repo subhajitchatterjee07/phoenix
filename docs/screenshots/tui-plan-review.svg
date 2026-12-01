@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="872" height="456" viewBox="0 0 872 456" role="img" aria-label="npm run phoenix · approval mode: review the plan first">
+<rect width="872" height="456" rx="10" fill="#1e1e1e"/>
+<circle cx="20" cy="18" r="6" fill="#ff5f57"/><circle cx="40" cy="18" r="6" fill="#febc2e"/><circle cx="60" cy="18" r="6" fill="#28c840"/>
+<text x="436" y="22" fill="#8b8b8b" font-size="12" text-anchor="middle" font-family="-apple-system, Segoe UI, Helvetica, Arial, sans-serif">npm run phoenix · approval mode: review the plan first</text>
+<g font-family="Menlo, Consolas, 'DejaVu Sans Mono', 'Liberation Mono', monospace" font-size="14" fill="#d4d4d4">
+<text x="16" y="57" xml:space="preserve"><tspan opacity="0.6">Phoenix · Type a goal and press Enter. shift-tab: approval / auto mode · ctrl-t: your tasks · esc: </tspan></text>
+<text x="16" y="75" xml:space="preserve"><tspan opacity="0.6">stop watching · /attach &lt;files&gt; · /resume &lt;id&gt; · /replan &lt;id&gt; · /cancel &lt;id&gt; · /quit</tspan></text>
+<text x="16" y="93" xml:space="preserve"><tspan font-weight="bold">› new task : Tell me about the top 10 companies in India, do check current valuations and get me the</tspan></text>
+<text x="16" y="111" xml:space="preserve"><tspan font-weight="bold"> names which should be good to invest for a period of 1 year</tspan></text>
+<text x="16" y="129" xml:space="preserve">  ✓ plan       search_top10 (web_search) → search_valuation (web_search) → search_outlook (web_sea…</text>
+<text x="16" y="147" xml:space="preserve"><tspan fill="#e5c07b">╭──────────────────────────────────────────────────────────────────────────────────────────────────╮</tspan></text>
+<text x="16" y="165" xml:space="preserve"><tspan fill="#e5c07b">│</tspan> <tspan font-weight="bold">The plan</tspan>                                                                                         <tspan fill="#e5c07b">│</tspan></text>
+<text x="16" y="183" xml:space="preserve"><tspan fill="#e5c07b">│</tspan>  1. search     top 10 largest companies in India by market capitalization 2025                   <tspan fill="#e5c07b">│</tspan></text>
+<text x="16" y="201" xml:space="preserve"><tspan fill="#e5c07b">│</tspan>  2. search     Nifty 50 top 10 companies PE ratio PB ratio valuation 2025                        <tspan fill="#e5c07b">│</tspan></text>
+<text x="16" y="219" xml:space="preserve"><tspan fill="#e5c07b">│</tspan>  3. search     best Indian large cap stocks to buy for 1 year 2026 analyst recommend…            <tspan fill="#e5c07b">│</tspan></text>
+<text x="16" y="237" xml:space="preserve"><tspan fill="#e5c07b">│</tspan>  4. read       https://en.wikipedia.org/wiki/List_of_largest_companies_in_India                  <tspan fill="#e5c07b">│</tspan></text>
+<text x="16" y="255" xml:space="preserve"><tspan fill="#e5c07b">│</tspan>  5. summarise  List the top 10 Indian companies by market capitalization, including …            <tspan fill="#e5c07b">│</tspan></text>
+<text x="16" y="273" xml:space="preserve"><tspan fill="#e5c07b">│</tspan>  6. summarise  Extract current valuation metrics (PE, PB, dividend yield) and 1-year…            <tspan fill="#e5c07b">│</tspan></text>
+<text x="16" y="291" xml:space="preserve"><tspan fill="#e5c07b">│</tspan>  7. summarise  Recommend which of the top 10 Indian companies are good to invest in …            <tspan fill="#e5c07b">│</tspan></text>
+<text x="16" y="309" xml:space="preserve"><tspan fill="#e5c07b">│</tspan>  8. report     from extract_top10, extract_valuations, final_recommendation                      <tspan fill="#e5c07b">│</tspan></text>
+<text x="16" y="327" xml:space="preserve"><tspan fill="#e5c07b">│</tspan> Run this plan? <tspan font-weight="bold">y</tspan> approve · <tspan font-weight="bold">n</tspan> reject · <tspan font-weight="bold">c</tspan> suggest changes · <tspan font-weight="bold">esc</tspan> decide later                       <tspan fill="#e5c07b">│</tspan></text>
+<text x="16" y="345" xml:space="preserve"><tspan fill="#e5c07b">╰──────────────────────────────────────────────────────────────────────────────────────────────────╯</tspan></text>
+<text x="16" y="363" xml:space="preserve"><tspan fill="#8b8b8b">╭──────────────────────────────────────────────────────────────────────────────────────────────────╮</tspan></text>
+<text x="16" y="381" xml:space="preserve"><tspan fill="#8b8b8b">│</tspan> <tspan fill="#29b8db">› </tspan><tspan fill="#8b8b8b">ask Phoenix anything…</tspan>                                                                          <tspan fill="#8b8b8b">│</tspan></text>
+<text x="16" y="399" xml:space="preserve"><tspan fill="#8b8b8b">╰──────────────────────────────────────────────────────────────────────────────────────────────────╯</tspan></text>
+<text x="16" y="417" xml:space="preserve"><tspan opacity="0.6">  </tspan><tspan fill="#e5c07b" opacity="0.6">approval mode</tspan><tspan opacity="0.6"> (shift-tab) · ctrl-t tasks · esc stop watching · ctrl-c quit · task 1537 </tspan></text>
+<text x="16" y="435" xml:space="preserve"><tspan opacity="0.6">waiting_approval · 2,183 tok</tspan></text>
+</g></svg>

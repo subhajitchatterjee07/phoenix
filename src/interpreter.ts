@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { PlanItem } from "./plan.js";
 import { REGISTRY } from "./registry.js";
 import { resolve, type Scope } from "./resolve.js";
-import { TaskFailed, type StepContext } from "./step.js";
+import { requestApproval, TaskFailed, type StepContext } from "./step.js";
 import { RUNNERS, type Deps } from "./steps.js";
 
 const missing = (reason: string) => `not available (${reason})`;
@@ -31,6 +31,16 @@ export async function runSteps(ctx: StepContext, plan: PlanItem[], scope: Scope,
     const inputs = item.type === "write_report" ? (args.data as { from: unknown[] }).from : [];
     if (inputs.length && inputs.every((s) => typeof s === "string" && s.startsWith("not available ("))) {
       throw new TaskFailed(`plan step "${item.id}": every input failed, nothing to report on`);
+    }
+    if (deps.gate?.has(item.type)) {
+      // Approval mode (PHX-085): ask before a step that acts. A "no" skips it: later steps that use
+      // it get "not available (skipped by …)", like a failed fetch, and the task goes on.
+      const d = await requestApproval(ctx, { kind: "step", stepType: item.type, args: args.data });
+      if (d.decision !== "APPROVED") {
+        scope.results[item.id] = missing(`skipped by ${d.decidedBy}`);
+        (scope.all[item.id] ??= []).push(scope.results[item.id]);
+        continue;
+      }
     }
     const out = await RUNNERS[item.type](ctx, args.data as never, deps);
     if (!out.ok && !DEGRADES.has(item.type)) throw new TaskFailed(`plan step "${item.id}" (${item.type}) failed: ${out.error}`);

@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="872" height="1176" viewBox="0 0 872 1176" role="img" aria-label="npm run phoenix · a finished task (DeepSeek + live search)">
+<rect width="872" height="1176" rx="10" fill="#1e1e1e"/>
+<circle cx="20" cy="18" r="6" fill="#ff5f57"/><circle cx="40" cy="18" r="6" fill="#febc2e"/><circle cx="60" cy="18" r="6" fill="#28c840"/>
+<text x="436" y="22" fill="#8b8b8b" font-size="12" text-anchor="middle" font-family="-apple-system, Segoe UI, Helvetica, Arial, sans-serif">npm run phoenix · a finished task (DeepSeek + live search)</text>
+<g font-family="Menlo, Consolas, 'DejaVu Sans Mono', 'Liberation Mono', monospace" font-size="14" fill="#d4d4d4">
+<text x="16" y="57" xml:space="preserve"><tspan opacity="0.6">Phoenix · Type a goal and press Enter. shift-tab: approval / auto mode · ctrl-t: your tasks · esc: </tspan></text>
+<text x="16" y="75" xml:space="preserve"><tspan opacity="0.6">stop watching · /attach &lt;files&gt; · /resume &lt;id&gt; · /replan &lt;id&gt; · /cancel &lt;id&gt; · /quit</tspan></text>
+<text x="16" y="93" xml:space="preserve"><tspan font-weight="bold">› new task : Tell me about the top 10 companies in India, do check current valuations and get me the</tspan></text>
+<text x="16" y="111" xml:space="preserve"><tspan font-weight="bold"> names which should be good to invest for a period of 1 year</tspan></text>
+<text x="16" y="129" xml:space="preserve">  ✓ plan       search_top10 (web_search) → search_valuation (web_search) → search_outlook (web_sea…</text>
+<text x="16" y="147" xml:space="preserve">  ✓ search     top 10 largest companies in India by market capitalization 2025 → https://www.scrib…</text>
+<text x="16" y="165" xml:space="preserve">  ✓ search     Nifty 50 top 10 companies PE ratio PB ratio valuation 2025 → https://www.screener.i…</text>
+<text x="16" y="183" xml:space="preserve">  ✓ search     best Indian large cap stocks to buy for 1 year 2026 analyst recommendations → https…</text>
+<text x="16" y="201" xml:space="preserve">  ✓ read       List of largest companies in India - Wikipedia Jump to content Main menu Main menu …</text>
+<text x="16" y="219" xml:space="preserve">  ✓ summarise  Based on the latest dated snippet (16 Dec 2025), the top five Indian companies by m…</text>
+<text x="16" y="237" xml:space="preserve">  ✓ summarise  The Nifty 50 currently trades at a PE of 19.19 (17.7% below its 10-year median), PB…</text>
+<text x="16" y="255" xml:space="preserve">  ✓ summarise  Among the top 10 Indian companies, the text most clearly supports **SBI** for a 1-y…</text>
+<text x="16" y="273" xml:space="preserve">  ✓ report     written (below)</text>
+<text x="16" y="291" xml:space="preserve"></text>
+<text x="16" y="309" xml:space="preserve">## Short report: India’s top 10 companies and 1-year investment view</text>
+<text x="16" y="327" xml:space="preserve">*Based on the provided snippets; latest dated market-cap data is 16 Dec 2025. This is information</text>
+<text x="16" y="345" xml:space="preserve">only, not personalized investment advice.*</text>
+<text x="16" y="363" xml:space="preserve"></text>
+<text x="16" y="381" xml:space="preserve">### Top 10 Indian companies by market cap</text>
+<text x="16" y="399" xml:space="preserve"></text>
+<text x="16" y="417" xml:space="preserve">| Company | Sector | Market cap ($B)* | 1-year view supported by source |</text>
+<text x="16" y="435" xml:space="preserve">|---|---:|---:|---|</text>
+<text x="16" y="453" xml:space="preserve">| Reliance Industries | Conglomerate | 254.18 | No explicit 1-year recommendation |</text>
+<text x="16" y="471" xml:space="preserve">| HDFC Bank | Banking | 208.91 | No explicit 1-year recommendation |</text>
+<text x="16" y="489" xml:space="preserve">| Bharti Airtel | Telecom | 164.55 | Flagged as analyst pick; potential returns up to ~20% |</text>
+<text x="16" y="507" xml:space="preserve">| TCS | IT | 144.92 | No explicit 1-year recommendation |</text>
+<text x="16" y="525" xml:space="preserve">| ICICI Bank | Banking | 128.92 | No explicit 1-year recommendation |</text>
+<text x="16" y="543" xml:space="preserve">| SBI | Banking | 118.05 | **Strongest support:** attractive ~11.75x PE and steady earnings growth |</text>
+<text x="16" y="561" xml:space="preserve">| Bajaj Finance | Financials | 90.88 | No explicit 1-year recommendation |</text>
+<text x="16" y="579" xml:space="preserve">| Infosys | IT | 83.15 | No explicit 1-year recommendation |</text>
+<text x="16" y="597" xml:space="preserve">| LIC | Insurance | 76.29 | No explicit 1-year recommendation |</text>
+<text x="16" y="615" xml:space="preserve">| HUL | FMCG | 76.12 | No explicit 1-year recommendation |</text>
+<text x="16" y="633" xml:space="preserve"></text>
+<text x="16" y="651" xml:space="preserve">\*Market caps are from the latest dated snippet and may have changed. Source also notes some</text>
+<text x="16" y="669" xml:space="preserve">conflicting 2025 figures in lakh crore, so live verification is needed.</text>
+<text x="16" y="687" xml:space="preserve"></text>
+<text x="16" y="705" xml:space="preserve">### Valuation backdrop</text>
+<text x="16" y="723" xml:space="preserve">- Nifty 50: **PE 19.19x**, about **17.7% below its 10-year median**</text>
+<text x="16" y="741" xml:space="preserve">- PB: **2.75x**</text>
+<text x="16" y="759" xml:space="preserve">- Dividend yield: **1.23%**</text>
+<text x="16" y="777" xml:space="preserve">- This suggests a relatively supportive large-cap valuation backdrop, though it does not guarantee</text>
+<text x="16" y="795" xml:space="preserve">1-year returns.</text>
+<text x="16" y="813" xml:space="preserve"></text>
+<text x="16" y="831" xml:space="preserve">### Names best supported for a 1-year horizon</text>
+<text x="16" y="849" xml:space="preserve">1. **SBI** — most clearly supported in the source: attractive valuation at ~**11.75x PE** plus</text>
+<text x="16" y="867" xml:space="preserve">steady earnings growth.</text>
+<text x="16" y="885" xml:space="preserve">2. **Bharti Airtel** — also flagged as an analyst pick with potential returns up to **~20%**.</text>
+<text x="16" y="903" xml:space="preserve"></text>
+<text x="16" y="921" xml:space="preserve">### Conclusion</text>
+<text x="16" y="939" xml:space="preserve">Among the top 10, the provided material best supports **SBI** for a 1-year view, with **Bharti</text>
+<text x="16" y="957" xml:space="preserve">Airtel** as a secondary analyst-favored name. The other top-10 companies lack explicit 1-year</text>
+<text x="16" y="975" xml:space="preserve">recommendations or stock-level valuation data in the provided sources, so they cannot be ranked as</text>
+<text x="16" y="993" xml:space="preserve">“good to invest” for 1 year based on this material alone. The source also mentions **L&amp;T, Tata</text>
+<text x="16" y="1011" xml:space="preserve">Consumer, Varun Beverages, and HPCL** as 1-year analyst picks, but they are not in this top-10</text>
+<text x="16" y="1029" xml:space="preserve">market-cap list.</text>
+<text x="16" y="1047" xml:space="preserve"></text>
+<text x="16" y="1065" xml:space="preserve"><tspan fill="#23d18b">  ✓ done · 9 steps · 14,790 tokens</tspan></text>
+<text x="16" y="1083" xml:space="preserve"><tspan fill="#29b8db">╭──────────────────────────────────────────────────────────────────────────────────────────────────╮</tspan></text>
+<text x="16" y="1101" xml:space="preserve"><tspan fill="#29b8db">│</tspan> <tspan fill="#29b8db">› </tspan>a<tspan fill="#8b8b8b">sk Phoenix anything…</tspan>                                                                          <tspan fill="#29b8db">│</tspan></text>
+<text x="16" y="1119" xml:space="preserve"><tspan fill="#29b8db">╰──────────────────────────────────────────────────────────────────────────────────────────────────╯</tspan></text>
+<text x="16" y="1137" xml:space="preserve"><tspan opacity="0.6">  </tspan><tspan fill="#e5c07b" opacity="0.6">approval mode</tspan><tspan opacity="0.6"> (shift-tab) · ctrl-t tasks · esc stop watching · ctrl-c quit · task 1533 done · </tspan></text>
+<text x="16" y="1155" xml:space="preserve"><tspan opacity="0.6">14,790 tok</tspan></text>
+</g></svg>

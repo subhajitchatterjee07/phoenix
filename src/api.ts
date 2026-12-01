@@ -14,9 +14,11 @@ const NewTaskBody = z.object({
   input: z.record(z.string(), z.unknown()), // v2: the planner reads it; validatePlan checks the plan against it (D-49)
   maxSteps: z.number().int().positive().optional(),
   tokenBudget: z.number().int().positive().optional(),
+  mode: z.enum(["auto", "approve"]).optional(), // PHX-085: approve = plan review + OK before steps that act
 });
 const TaskId = z.coerce.number().int().positive();
 const DecisionBody = z.object({ decidedBy: z.string().min(1), comment: z.string().optional() }); // no auth yet (D-41)
+const ChangesBody = z.object({ decidedBy: z.string().min(1), comment: z.string().min(1) }); // PHX-085: what to change
 
 /** zod in each handler (D-39): the parsed value, or a 400 already sent. */
 function parse<T>(schema: z.ZodType<T>, value: unknown, reply: FastifyReply): T | undefined {
@@ -57,13 +59,19 @@ export function buildApi(db: pg.Pool = pool) {
   }
 
   // LLD §5.7: a person decides on the approval step the task is waiting at.
-  for (const [action, decision] of [["approve", "APPROVED"], ["reject", "REJECTED"]] as const) {
+  // revise (PHX-085): ask for a changed plan; the comment says how. Only a plan review accepts it.
+  for (const [action, decision] of [["approve", "APPROVED"], ["reject", "REJECTED"], ["revise", "CHANGES"]] as const) {
     app.post<{ Params: { id: string; step: string } }>(`/tasks/:id/steps/:step/${action}`, async (req, reply) => {
       const id = parse(TaskId, req.params.id, reply);
       const stepId = id === undefined ? undefined : parse(TaskId, req.params.step, reply);
-      const body = stepId === undefined ? undefined : parse(DecisionBody, req.body, reply);
+      const body = stepId === undefined ? undefined : parse(decision === "CHANGES" ? ChangesBody : DecisionBody, req.body, reply);
       if (id === undefined || stepId === undefined || !body) return reply;
-      if (!(await getTask(id, db))) return reply.code(404).send({ error: `no task ${id}` });
+      const task = await getTask(id, db);
+      if (!task) return reply.code(404).send({ error: `no task ${id}` });
+      const waiting = (task.waitingFor as { kind?: string } | null)?.kind;
+      if (decision === "CHANGES" && task.status === "WAITING_APPROVAL" && waiting !== "plan") {
+        return reply.code(409).send({ error: `task ${id} is waiting on a ${waiting ?? "report"}, not a plan: approve or reject it` });
+      }
       const status = await decide(id, stepId, { decision, decidedBy: body.decidedBy, comment: body.comment ?? null }, db);
       if (!status) return reply.code(409).send({ error: `task ${id} is not waiting for approval at step ${stepId}` });
       return { taskId: id, status };

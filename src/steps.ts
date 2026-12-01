@@ -6,7 +6,10 @@ import { mcp as defaultMcp } from "./tools/mcp.js";
 import { web as defaultWeb } from "./tools/web.js";
 
 export type Llm = { chat(messages: ChatMessage[], call: LlmCall): Promise<LlmReply> };
-export type Deps = { llm: Llm; goal: string; web?: Pick<typeof defaultWeb, "fetchPage" | "search">; mcp?: Pick<typeof defaultMcp, "callTool"> };
+export type Deps = {
+  llm: Llm; goal: string; web?: Pick<typeof defaultWeb, "fetchPage" | "search">; mcp?: Pick<typeof defaultMcp, "callTool">;
+  gate?: ReadonlySet<string>; // approval mode: these step types wait for an OK (PHX-085)
+};
 type Args<T extends StepType> = z.infer<(typeof REGISTRY)[T]["args"]>;
 
 const LLM = { provider: "llm" }; // every LLM step shares the provider's cool-down (H5)

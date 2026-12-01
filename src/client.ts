@@ -1,6 +1,9 @@
 // The REST API as the terminal front-ends see it (PHX-083): the plain chat (cli.ts) and the TUI
 // (tui.tsx) both talk to Phoenix only through this, like curl would. Nothing here touches Postgres.
-export type Task = { taskId: number; goal: string; status: string; failureReason: string | null; tokensUsed: number };
+// waitingFor (PHX-085): what a WAITING_APPROVAL task asks: a plan review, a step to run, or a report.
+export type WaitingFor = { kind: "plan"; plan: PlanItem[] } | { kind: "step"; stepType: string; args: Record<string, unknown> } | { kind: "report" };
+export type Task = { taskId: number; goal: string; status: string; failureReason: string | null; tokensUsed: number; mode?: string; waitingFor?: WaitingFor | null };
+export type Mode = "auto" | "approve";
 export type Step = { stepId: number; stepType: string; status: string; result: unknown; error: string | null; tokens: number };
 export type PlanItem = { id?: string; type?: string; forEach?: string; do?: PlanItem[] };
 export type Key = { name?: string; ctrl?: boolean };
@@ -19,11 +22,17 @@ export function createApi(base: string) {
     list: (limit = 10) => call<Task[]>(`/tasks?limit=${limit}`),
     task: (id: number) => call<Task>(`/tasks/${id}`),
     steps: (id: number) => call<Step[]>(`/tasks/${id}/steps`),
-    create: (goal: string, input: Record<string, unknown>) => call<{ taskId: number }>("/tasks", { goal, input }),
+    create: (goal: string, input: Record<string, unknown>, mode?: Mode) => call<{ taskId: number }>("/tasks", { goal, input, ...(mode ? { mode } : {}) }),
     /** The approval step is the one after the last saved step (the same rule decide() uses). */
     async decide(id: number, approve: boolean, by: string): Promise<number> {
       const step = ((await call<Step[]>(`/tasks/${id}/steps`)).at(-1)?.stepId ?? 0) + 1;
       await call(`/tasks/${id}/steps/${step}/${approve ? "approve" : "reject"}`, { decidedBy: by });
+      return step;
+    },
+    /** Plan review (PHX-085): ask for a changed plan; the comment says what to change. */
+    async revise(id: number, comment: string, by: string): Promise<number> {
+      const step = ((await call<Step[]>(`/tasks/${id}/steps`)).at(-1)?.stepId ?? 0) + 1;
+      await call(`/tasks/${id}/steps/${step}/revise`, { decidedBy: by, comment });
       return step;
     },
     cancel: (id: number, by: string) => call(`/tasks/${id}/cancel`, { by }),

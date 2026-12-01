@@ -132,24 +132,23 @@ curl -s localhost:8000/tasks/1/outbox           # the email: PENDING → SENT
 ### Or just talk to it in the terminal
 
 `npm run phoenix` opens a Codex-style terminal app: type a goal, and the plan and each step appear
-once as they're saved (a spinner shows the step in flight), then the report.
+once as they're saved (a spinner shows the step in flight), then the report. Here is a real run
+(DeepSeek, live web search) of *"Tell me about the top 10 companies in India … good to invest for 1 year"*:
 
-```text
-› Compare the valuations of Oracle and NVIDIA
-  ✓ plan       search ×2 → summarise ×2 → report
-  ✓ search     Oracle ORCL market cap → https://companiesmarketcap.com/oracle/marketcap/
-  ✓ summarise  Oracle's market cap is about $560B …
-  ⠋ working on step 5…
-╭──────────────────────────────────────────────────────────────╮
-│ › ask Phoenix anything…                                       │
-╰──────────────────────────────────────────────────────────────╯
-  ctrl-t tasks · esc stop watching · ctrl-c quit · task 1531 running · 4,210 tok
-```
+<img src="docs/screenshots/tui-run.svg" alt="The Phoenix terminal app after a finished task: the plan, three web searches, a Wikipedia page read, three summaries, then the full report with a top-10 table, and 'done · 9 steps · 14,790 tokens'." width="760">
 
-**ctrl-t** lists your tasks: pick one with ↑/↓ and Enter, then show, watch, resume, cancel, approve
-or reject it, whichever its status allows. An approval is a `y` / `n` keypress. **esc** only stops
-watching: the task keeps running on the workers, even if you quit. `/attach <files>` sends files as
-the next goal's sources. (Scripts and piped input get a plain line-by-line chat instead.)
+**Approval mode** (the app's default; **shift-tab** switches to auto) shows you the plan first:
+approve it, reject it, or press **c** and say what to change, and the planner revises it. Then every
+step that acts (a web search, a page read, a tool, an email) waits for your `y`; `n` skips it and
+the task carries on without it. Every decision is a saved step, so a crash replays the same path.
+
+<img src="docs/screenshots/tui-plan-review.svg" alt="Approval mode: the same goal's eight-step plan listed for review, with 'Run this plan? y approve · n reject · c suggest changes · esc decide later'." width="760">
+
+**ctrl-t** lists your tasks: pick one with ↑/↓ and Enter, then show, watch, resume, run again,
+cancel, approve or reject it, whichever its status allows. **esc** only stops watching: the task
+keeps running on the workers, even if you quit. `/attach <files>` sends files as the next goal's
+sources. (Scripts and piped input get a plain line-by-line chat instead.) The screenshots are
+generated from the app itself by `npm run screenshots`.
 
 **Live web search.** `web_search` uses a fake search engine by default. Add `WEB_SEARCH=tavily` to `.env`
 for real results from [Tavily](https://tavily.com) (keyless and rate-limited; add `TAVILY_API_KEY` for

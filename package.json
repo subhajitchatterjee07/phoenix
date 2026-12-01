@@ -23,6 +23,7 @@
     "fake-email": "tsx testing/fake-email.ts",
     "fake-web": "tsx testing/fake-web.ts",
     "phoenix": "tsx src/cli.ts",
+    "screenshots": "tsx testing/screenshots/tui.tsx",
     "chaos:p0": "bash testing/chaos/p0-smoke.sh",
     "seed": "tsx --env-file=.env testing/seed.ts",
     "chaos:p1": "bash testing/chaos/p1-baseline.sh",
