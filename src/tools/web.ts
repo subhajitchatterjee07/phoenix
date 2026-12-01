@@ -5,7 +5,8 @@ import { BlockList, isIP, type LookupFunction } from "node:net";
 import { config } from "../config.js";
 import { classifyHttp, Fenced, PermanentError, TransientError } from "../step.js";
 
-export type WebSettings = { allowedHosts: string[]; timeoutMs: number; searchUrl: string };
+export type WebSettings = { allowedHosts: string[]; timeoutMs: number; searchUrl: string; search?: "fake" | "tavily"; tavilyKey?: string | undefined };
+export const TAVILY_SEARCH_URL = "https://api.tavily.com/search";
 export type SearchResult = { query: string; results: { title: string; url: string }[]; topUrl: string };
 const MAX_CHARS = 20_000; // well under INLINE_RESULT_MAX_BYTES (64 KB, B-11)
 
@@ -102,18 +103,27 @@ export function createWeb(settings: WebSettings, resolve: Resolve = (host) => dn
       }
     },
 
-    /** web_search (PHX-077): ranked results and the top URL. The engine is operator config, not plan-chosen. */
+    /**
+     * web_search (PHX-077): ranked results and the top URL. The engine is operator config, not
+     * plan-chosen: the fake web's GET /search, or Tavily's REST API (PHX-080), keyless unless
+     * TAVILY_API_KEY is set (keyless is rate-limited). Both answer { results: [{ title, url }] }.
+     */
     async search(query: string, signal?: AbortSignal): Promise<SearchResult> {
       const signals = [AbortSignal.timeout(settings.timeoutMs), ...(signal ? [signal] : [])];
+      const tavily = settings.search === "tavily";
+      const auth: Record<string, string> = settings.tavilyKey ? { authorization: `Bearer ${settings.tavilyKey}` } : { "x-tavily-access-mode": "keyless" };
       let res: Response;
       try {
-        res = await fetch(`${settings.searchUrl}?q=${encodeURIComponent(query)}`, { signal: AbortSignal.any(signals) });
+        res = tavily
+          ? await fetch(settings.searchUrl, { method: "POST", headers: { "content-type": "application/json", ...auth },
+              body: JSON.stringify({ query, max_results: 5 }), signal: AbortSignal.any(signals) })
+          : await fetch(`${settings.searchUrl}?q=${encodeURIComponent(query)}`, { signal: AbortSignal.any(signals) });
       } catch (err) {
         if (signal?.aborted) throw new Fenced(`web_search "${query}": aborted, this worker lost its lease`);
         throw new TransientError(`web_search "${query}": ${(err as Error).message}`);
       }
       if (!res.ok) throw classifyHttp(res.status, `web_search "${query}": HTTP ${res.status}`, res.headers.get("retry-after"));
-      const { results } = (await res.json()) as { results: { title: string; url: string }[] };
+      const results = ((await res.json()) as { results: { title: string; url: string }[] }).results.map(({ title, url }) => ({ title, url }));
       if (!results.length) throw new PermanentError(`web_search "${query}": no results`);
       return { query, results: results.slice(0, 5), topUrl: results[0]!.url };
     },
@@ -123,5 +133,7 @@ export function createWeb(settings: WebSettings, resolve: Resolve = (host) => dn
 export const web = createWeb({
   allowedHosts: config.WEB_ALLOWED_HOSTS.split(",").map((h) => h.trim()).filter(Boolean),
   timeoutMs: config.WEB_TIMEOUT_MS,
-  searchUrl: config.WEB_SEARCH_URL,
+  search: config.WEB_SEARCH,
+  searchUrl: config.WEB_SEARCH === "tavily" ? TAVILY_SEARCH_URL : config.WEB_SEARCH_URL,
+  tavilyKey: config.TAVILY_API_KEY,
 });

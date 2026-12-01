@@ -50,6 +50,9 @@ const ConfigSchema = z.object({
   WEB_ALLOWED_HOSTS: z.string().default("localhost:9003,fake-web:9003"),
   WEB_TIMEOUT_MS: positiveInt().default(10_000),
   WEB_SEARCH_URL: z.url().default("http://localhost:9003/search"), // PHX-077: the fake's search
+  // PHX-080: "tavily" = live search via Tavily's REST API, keyless (rate-limited) unless a key is set.
+  WEB_SEARCH: z.enum(["fake", "tavily"]).default("fake"),
+  TAVILY_API_KEY: z.preprocess((v) => (v === "" ? undefined : v), z.string().optional()),
   MCP_TOOLS_URL: z.url().default("http://phoenix-tools:8100/mcp"),
   MCP_ALLOWLIST: allowlist.default({
     "phoenix-tools": ["calculate"], // PHX-056 (analyze_table, describe_stats) dropped 2026-12-01

@@ -151,6 +151,10 @@ phoenix> /list
 Attached files become the task's sources. Ctrl-C only stops watching: the task keeps running on the
 workers, and `/watch <id>`, `/show <id>`, `/approve <id>` pick it up later, even after a restart.
 
+**Live web search.** `web_search` uses a fake search engine by default. Add `WEB_SEARCH=tavily` to `.env`
+for real results from [Tavily](https://tavily.com) (keyless and rate-limited; add `TAVILY_API_KEY` for
+more), and `fetch_page` reads any public page (private and internal addresses are refused).
+
 By default everything runs against a **fake LLM** and a **fake email server** (free,
 deterministic, with fault injection). To use a real model, set `LLM_BASE_URL`, `LLM_API_KEY`
 and `LLM_MODEL` (any OpenRouter / OpenAI-compatible endpoint).

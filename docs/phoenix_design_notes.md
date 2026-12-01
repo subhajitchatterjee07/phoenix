@@ -530,3 +530,10 @@ them as not done (extra rule, extra write per step). Visibility comes from logs/
   Redirects are now followed by hand (≤ 5), each hop a new request through the same checks.
   Reads ≤ 2 MB; text types only. Known limit: the text extraction is still tag stripping, so
   menus and navigation come along (a readability extractor is a later improvement).
+- Live search on Tavily (PHX-080, 1 Dec 2026). Decided (your call): Phoenix only, through Tavily's
+  REST API (the setup file's "Path B"); nothing installed on the machine or into Claude Code.
+  `WEB_SEARCH=fake|tavily` (default fake, so tests and chaos stay offline and free). Keyless
+  by default (verified live: Tavily allows rate-limited keyless search), `TAVILY_API_KEY`
+  optional. Results are mapped to `{ title, url }`, so the step's saved shape, PLAN_FORMAT's
+  `$search.topUrl` and replay are unchanged. Known limit: page text keeps HTML entities
+  (`&nbsp;`) and menus; a proper extractor (or Tavily's extract) is a later improvement.
