@@ -561,3 +561,14 @@ them as not done (extra rule, extra write per step). Visibility comes from logs/
   command (`/resume 1525`…), so there is one code path. Built on readline's own keypress events
   (its handler is set aside while a menu is open, so keys don't echo); no new dependency. Piped
   input and the startup list stay plain text.
+- A Codex-style TUI (PHX-083, 1 Dec 2026, D-59). The line-by-line chat looked like a log, and its
+  menus left stale copies behind whenever a row wrapped. Decided (your calls): a Codex-style
+  transcript, built on Ink (React for terminals, what Claude Code uses): the project's first UI
+  dependency (ink 8, react 19, ink-text-input; ink-testing-library for tests), pinned exactly.
+  Finished output (goal, each saved step as a readable line, the report) goes through Ink's
+  <Static>: printed once into scrollback, never redrawn. Only the live area redraws: spinner,
+  approval (y/n), the ctrl-t task switcher (an overlay, only when asked), the input box, a status
+  line. src/client.ts holds the API calls both front-ends share. The PHX-082 hand-rolled picker
+  is gone (the TUI replaced it); menuKey and actionsFor live on in the overlay. Piped input keeps
+  the plain chat. Known quirk: ink-text-input drops characters written faster than one render
+  (not reachable by typing; a paste is one chunk).
