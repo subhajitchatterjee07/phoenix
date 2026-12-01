@@ -47,9 +47,10 @@ A named human is always the commit author. When Claude wrote the code, add a
 
 ## Releases
 1. Every ticket of the release is merged; run the full chaos suite on `dev`.
-2. Open PR `dev` → `main` titled `Release vX.Y.Z`, listing the ticket keys. (Exempt from the
-   100-line rule.)
-3. Merge with a merge commit, then tag `main`: `git tag vX.Y.Z && git push --tags`.
+2. Open PR `dev` → `main` titled `Release vX.Y.Z`, listing the ticket keys.
+3. Merge with a merge commit, then tag `main` with an annotated tag and publish a release page:
+   `git tag -a vX.Y.Z -m "vX.Y.Z: <summary>" && git push origin vX.Y.Z`, then
+   `gh release create vX.Y.Z --verify-tag --title "vX.Y.Z" --notes-file <notes.md>`.
 
 ## Hotfixes
 Branch `hotfix/...` from `main`, PR into `main`, tag a patch version, then open a PR

@@ -42,6 +42,20 @@ outbox). Phoenix pays for the one call that was in flight; the naive retry pays 
 Measured by `npm run metrics` on the full stack (median of 3 runs per point); the numbers, the
 method and the noise band are in [`docs/metrics/recovery.md`](docs/metrics/recovery.md).
 
+## Tested on a real model
+
+The chaos tests run on a fake LLM, where they're free and repeatable. To show it works with a
+model nobody controls, two runs on **DeepSeek (via OpenRouter)**, recorded unedited:
+
+- **The model wrote the plan itself**, valid on the first try: three `calculate` calls on the
+  Python tools server to compare prices on the same basis, a report, an approval, then one email
+  (outbox: SENT, 1 attempt). 8 steps, 5,688 tokens.
+- **`kill -9` mid-task:** another worker took over and finished; each of the 5 steps ran exactly once.
+- **Both runs together cost $0.0019.**
+
+The plans, every saved step, and what the real model did differently from the fake:
+[`docs/proof/real-model-run.md`](docs/proof/real-model-run.md).
+
 ## How it works
 
 ```mermaid
@@ -122,7 +136,7 @@ and `LLM_MODEL` (any OpenRouter / OpenAI-compatible endpoint).
 ### Break it yourself
 
 ```bash
-npm test                 # 190 unit tests
+npm test                 # 272 unit tests (and 14 pytest tests in tools-server/)
 npm run chaos:p2         # kill -9 a worker 20 times during one task
 npm run chaos:p5         # kill one worker, freeze another for 60 s
 npm run chaos:p6         # restart everything while a task waits for approval
@@ -148,8 +162,8 @@ Phoenix is built the way a team ships production software:
   low-level design (schema, state machines, every query) before code. Each gap the
   implementation exposed was decided explicitly and recorded:
   [`docs/phoenix_design_notes.md`](docs/phoenix_design_notes.md) holds the full decision log.
-- **Small, reviewed pull requests.** About 80 PRs so far, each at most 100 lines of code
-  (enforced by CI), each explaining *why*, the crash scenario it handles, and what went wrong
+- **Reviewed pull requests.** About 95 PRs, one ticket each (until #88, capped at 100 changed
+  lines by CI), each explaining *why*, the crash scenario it handles, and what went wrong
   on the way.
 - **Tests that can fail.** Every new test is checked by breaking the code it protects on purpose
   (removing a lock, an index condition, a retry rule) and watching it go red.
@@ -157,7 +171,7 @@ Phoenix is built the way a team ships production software:
   6, 7 and 7b run in CI on every PR; Chaos 2 (5 minutes, 20 kills) runs before every release. Flaky
   tests are root-caused, not re-run until green.
 - **Releases.** `dev` is the integration branch; `main` only receives release PRs after the full
-  suite passes. Four releases so far: `v0.1.0` → `v0.4.0`.
+  suite passes. Five releases: `v0.1.0` → `v1.0.0`.
 
 ## Tech stack
 
@@ -182,7 +196,7 @@ migrations/ 001_init.sql · 002_provider_cooldown.sql · 003_workflow_version.sq
 | v0.2.0 | Durable replay, retries with backoff, the transactional outbox |
 | v0.3.0 | Leases, fencing tokens, atomic claim, a shared provider rate limit |
 | v0.4.0 | The REST API and human approvals |
-| next | Versioned workflows, JSON logs and alerts, and the **LLM planner** (workflow v2: plan → validate → run, with loops and references), recovery metrics (the chart above) and web steps (`web_search`, `fetch_page` with an SSRF allowlist), all done; a Python MCP tools server with `calculate` and an allowlisted `mcp_tool` step (Chaos 7b), all done; next v1.0 |
+| v1.0.0 | Versioned workflows, JSON logs and alerts; the **LLM planner** (workflow v2: plan → validate → run, with loops and references); web steps (`web_search`, `fetch_page` with an SSRF allowlist); a Python MCP tools server (`calculate`, allowlisted `mcp_tool`); recovery metrics; tested on a real model |
 
 Known limitations, tracked openly: no authentication on approve / reject yet; a task that hits
 the same bug on every attempt retries forever (a dead-letter state is planned); step results

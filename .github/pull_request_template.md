@@ -14,7 +14,7 @@ PHX-0xx: <title> ([board](https://claude.ai/artifact/RUKvrgK8Mg2STL5RY7wf2u))
 -
 
 ## Author self-check
-- [ ] At most 100 changed lines (lockfiles and docs/*.md excluded)
+- [ ] One ticket, small enough to review in one sitting
 - [ ] CI is green
 - [ ] Anything unpredictable (LLM, now(), random, HTTP, MCP) runs inside a `step()`
 - [ ] Every worker write is guarded: fencing token AND live lease, same statement

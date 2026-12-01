@@ -1,0 +1,230 @@
+{
+    "task": {
+        "goal": "Compare the lunch prices of these schools, get my approval, then email the comparison to my boss",
+        "input": {
+            "boss": "boss@example.com",
+            "sources": [
+                "St Marys: lunch is 40 INR a day, with fruit on Fridays.",
+                "Greenwood High: a monthly lunch plan costs 1100 INR for 22 school days.",
+                "Oakridge: lunch 55 INR per day, pay at the counter."
+            ]
+        },
+        "status": "DONE",
+        "task_id": 1432,
+        "max_steps": 30,
+        "created_at": "2026-12-01T14:37:39.978322+00:00",
+        "updated_at": "2026-12-01T14:38:26.877675+00:00",
+        "tokens_used": 5688,
+        "token_budget": 50000,
+        "fencing_token": 2,
+        "failure_reason": null,
+        "lease_expires_at": null,
+        "workflow_version": 2
+    },
+    "events": [
+        {
+            "error": null,
+            "status": "OK",
+            "tokens": 1919,
+            "step_id": 1,
+            "task_id": 1432,
+            "attempts": 1,
+            "step_type": "make_plan",
+            "created_at": "2026-12-01T14:37:52.52507+00:00",
+            "input_hash": "2189d486bce8402d5a8ad93b3429ccf27cd495621484b00492abcb446889b0ef",
+            "fencing_token": 1,
+            "result_inline": [
+                {
+                    "id": "greenwood_daily",
+                    "args": {
+                        "expression": "1100 / 22"
+                    },
+                    "type": "calculate"
+                },
+                {
+                    "id": "stmarys_monthly",
+                    "args": {
+                        "expression": "40 * 22"
+                    },
+                    "type": "calculate"
+                },
+                {
+                    "id": "oakridge_monthly",
+                    "args": {
+                        "expression": "55 * 22"
+                    },
+                    "type": "calculate"
+                },
+                {
+                    "id": "report",
+                    "args": {
+                        "from": [
+                            "$input.sources",
+                            "$greenwood_daily",
+                            "$stmarys_monthly",
+                            "$oakridge_monthly"
+                        ]
+                    },
+                    "type": "write_report"
+                },
+                {
+                    "id": "approval",
+                    "args": {
+                        "report": "$report"
+                    },
+                    "type": "request_approval"
+                },
+                {
+                    "id": "email_brief",
+                    "args": {
+                        "text": "$report",
+                        "focus": "Write a short email body for my boss comparing school lunch prices per day and per 22-day month: St Marys 40 INR/day (880 INR/month, fruit on Fridays), Greenwood High 50 INR/day (1100 INR/month for 22 days), Oakridge 55 INR/day (1210 INR/month, pay at counter). Rank cheapest to most expensive, state the yearly-style savings difference, and note the comparison has been reviewed and approved."
+                    },
+                    "type": "llm_summarize"
+                },
+                {
+                    "id": "send_to_boss",
+                    "args": {
+                        "to": "$input.boss",
+                        "brief": "$email_brief",
+                        "guarantee": "AT_MOST_ONCE"
+                    },
+                    "type": "send_email"
+                }
+            ],
+            "result_pointer": null
+        },
+        {
+            "error": null,
+            "status": "OK",
+            "tokens": 0,
+            "step_id": 2,
+            "task_id": 1432,
+            "attempts": 1,
+            "step_type": "calculate",
+            "created_at": "2026-12-01T14:37:52.622062+00:00",
+            "input_hash": "2e5e9fd382b4dbb76952196cfa26e4cee7949b9c590efaba5a5dc4235488c1ee",
+            "fencing_token": 1,
+            "result_inline": 50,
+            "result_pointer": null
+        },
+        {
+            "error": null,
+            "status": "OK",
+            "tokens": 0,
+            "step_id": 3,
+            "task_id": 1432,
+            "attempts": 1,
+            "step_type": "calculate",
+            "created_at": "2026-12-01T14:37:52.681262+00:00",
+            "input_hash": "8049e8767837c4e937a7094b3da0fae50b2c8f11cd4920759317c713d0e55062",
+            "fencing_token": 1,
+            "result_inline": 880,
+            "result_pointer": null
+        },
+        {
+            "error": null,
+            "status": "OK",
+            "tokens": 0,
+            "step_id": 4,
+            "task_id": 1432,
+            "attempts": 1,
+            "step_type": "calculate",
+            "created_at": "2026-12-01T14:37:52.725003+00:00",
+            "input_hash": "243fea7b469692e4ec114b44396ef2bda15d447e42f12e6cc06f37297ed33f01",
+            "fencing_token": 1,
+            "result_inline": 1210,
+            "result_pointer": null
+        },
+        {
+            "error": null,
+            "status": "OK",
+            "tokens": 1657,
+            "step_id": 5,
+            "task_id": 1432,
+            "attempts": 1,
+            "step_type": "write_report",
+            "created_at": "2026-12-01T14:38:02.447689+00:00",
+            "input_hash": "f63c12090e6cc6010d5cc05fd6a89a3d941ff457a32764e5af09954fe90b364d",
+            "fencing_token": 1,
+            "result_inline": "**Lunch Price Comparison Report**  \nAll prices in INR; monthly equivalents assume 22 school days.\n\n| School | Daily price | Monthly equivalent | Notes |\n|---|---:|---:|---|\n| St Marys | 40 | 880 | Cheapest; fruit on Fridays |\n| Greenwood High | 50 | 1,100 | Monthly plan covers 22 school days |\n| Oakridge | 55 | 1,210 | Most expensive; pay at counter |\n\n**Comparison:** St Marys is the lowest-cost option at INR 40/day (INR 880/month). Greenwood High is INR 50/day (INR 1,100/month), 25% higher than St Marys. Oakridge is INR 55/day (INR 1,210/month), the highest—37.5% higher than St Marys and 10% higher than Greenwood. Supporting figures align: Greenwood = 50/day, St Marys = 880/month, Oakridge = 1,210/month.\n\n**Approval needed:** Please confirm whether I should send this comparison to your boss. I have not emailed it yet.\n\n---\n\n**Draft email to boss**\n\n**Subject:** School lunch price comparison\n\nHi [Boss],\n\nHere is a quick comparison of school lunch prices (INR, based on 22 school days):\n\n- **St Marys:** INR 40/day; INR 880/month — cheapest; fruit on Fridays.\n- **Greenwood High:** INR 50/day; INR 1,100/month plan for 22 days.\n- **Oakridge:** INR 55/day; INR 1,210/month — most expensive; pay at counter.\n\nRecommendation: St Marys is the lowest-cost option. Greenwood is 25% more per day than St Marys, and Oakridge is 37.5% more.\n\nBest,  \n[Your name]\n\n**Please reply “Approved” and I’ll proceed with sending/queuing the email.**",
+            "result_pointer": null
+        },
+        {
+            "error": null,
+            "status": "OK",
+            "tokens": 0,
+            "step_id": 6,
+            "task_id": 1432,
+            "attempts": 1,
+            "step_type": "request_approval",
+            "created_at": "2026-12-01T14:38:17.268966+00:00",
+            "input_hash": "b5447b3a555a8b622efc9543ef7e87525157c5535f95a37bc02f6b1826098f90",
+            "fencing_token": 2,
+            "result_inline": {
+                "comment": null,
+                "decision": "APPROVED",
+                "decidedBy": "subhajit"
+            },
+            "result_pointer": null
+        },
+        {
+            "error": null,
+            "status": "OK",
+            "tokens": 1429,
+            "step_id": 7,
+            "task_id": 1432,
+            "attempts": 1,
+            "step_type": "llm_summarize",
+            "created_at": "2026-12-01T14:38:23.945114+00:00",
+            "input_hash": "41409b9ef9b362b7408bee1c5fce18d7bacdb441f80af4335d7f364ab472c87f",
+            "fencing_token": 2,
+            "result_inline": "Hi [Boss], the lunch comparison has been reviewed and approved: St Marys is cheapest at INR 40/day (INR 880/month, fruit on Fridays), followed by Greenwood High at INR 50/day (INR 1,100/month for 22 days) and Oakridge at INR 55/day (INR 1,210/month, pay at counter). Choosing St Marys saves INR 220/month (about INR 2,640/year) versus Greenwood and INR 330/month (about INR 3,960/year) versus Oakridge, while Greenwood saves INR 110/month (about INR 1,320/year) versus Oakridge.",
+            "result_pointer": null
+        },
+        {
+            "error": null,
+            "status": "OK",
+            "tokens": 683,
+            "step_id": 8,
+            "task_id": 1432,
+            "attempts": 1,
+            "step_type": "send_email",
+            "created_at": "2026-12-01T14:38:26.859287+00:00",
+            "input_hash": "d264a40241b0788a6612dffdc9b906f6b46c1c84d95cce013a42ba971969d52d",
+            "fencing_token": 2,
+            "result_inline": "Subject: Lunch comparison approved — St Mary’s recommended\n\nHi [Boss],\n\nThe lunch comparison has been reviewed and approved. St Mary’s is the cheapest at INR 40/day (INR 880/month, with fruit on Fridays), followed by Greenwood High at INR 50/day (INR 1,100/month for 22 days) and Oakridge at INR 55/day (INR 1,210/month, pay at counter).\n\nChoosing St Mary’s saves INR 220/month (~INR 2,640/year) vs Greenwood and INR 330/month (~INR 3,960/year) vs Oakridge. Greenwood saves INR 110/month (~INR 1,320/year) vs Oakridge.\n\nBest,\n[Name]",
+            "result_pointer": null
+        }
+    ],
+    "outbox": [
+        {
+            "kind": "email",
+            "status": "SENT",
+            "payload": {
+                "body": "Subject: Lunch comparison approved — St Mary’s recommended\n\nHi [Boss],\n\nThe lunch comparison has been reviewed and approved. St Mary’s is the cheapest at INR 40/day (INR 880/month, with fruit on Fridays), followed by Greenwood High at INR 50/day (INR 1,100/month for 22 days) and Oakridge at INR 55/day (INR 1,210/month, pay at counter).\n\nChoosing St Mary’s saves INR 220/month (~INR 2,640/year) vs Greenwood and INR 330/month (~INR 3,960/year) vs Oakridge. Greenwood saves INR 110/month (~INR 1,320/year) vs Oakridge.\n\nBest,\n[Name]",
+                "subject": "Compare the lunch prices of these schools, get my approval, then email the comparison to my boss"
+            },
+            "sent_at": "2026-12-01T14:38:28.223287+00:00",
+            "step_id": 8,
+            "task_id": 1432,
+            "attempts": 1,
+            "idem_key": "0f8b6cfa30f02310c1a1948e4286cf032c84e5ecff03a9a4ac229d69aa338458",
+            "guarantee": "AT_MOST_ONCE",
+            "recipient": "boss@example.com",
+            "created_at": "2026-12-01T14:38:26.859287+00:00",
+            "last_error": null,
+            "next_attempt_at": "2026-12-01T14:38:26.859287+00:00"
+        }
+    ],
+    "decisions": [
+        {
+            "comment": null,
+            "step_id": 6,
+            "task_id": 1432,
+            "decision": "APPROVED",
+            "decided_at": "2026-12-01T14:38:15.974571+00:00",
+            "decided_by": "subhajit"
+        }
+    ]
+}
