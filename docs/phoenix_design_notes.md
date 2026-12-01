@@ -511,3 +511,12 @@ them as not done (extra rule, extra write per step). Visibility comes from logs/
   of referencing the `calculate` steps, which validation can't detect; (2) it wrapped `$id[*]` in
   an extra list, which only works because `write_report.from` accepts any values since PHX-058.
   Releases now get an annotated tag and a GitHub Release page (CONTRIBUTING).
+- Terminal chat (PHX-078, 1 Dec 2026, post-v1.0). Nobody would use Phoenix through hand-written
+  curl JSON. Decided (your call): an interactive REPL, `npm run phoenix` (`src/cli.ts`), over
+  the REST API: a client like curl, so "boxes coordinate only through Postgres" is untouched.
+  A typed line is the goal; `/attach` files become `input.sources` for the next goal only.
+  It polls the task, then its steps (in that order, so a DONE task's steps are all there),
+  printing the plan and each step; the last report in full. An approval is a y/n question;
+  Enter leaves it parked (a default "no" would fail the task by accident). Ctrl-C stops
+  watching, never the task. Needed one API addition, `GET /tasks?limit=` (newest first) for
+  `/list`. No new dependencies (readline, fetch).

@@ -168,6 +168,16 @@ export async function getTask(taskId: number, db: Pick<pg.Pool, "query"> = pool)
   return rows[0] ?? null;
 }
 
+/** PHX-078 GET /tasks: the most recent tasks, newest first (the terminal's /list). */
+export async function listTasks(limit: number, db: Pick<pg.Pool, "query"> = pool): Promise<TaskView[]> {
+  const { rows } = await db.query<TaskView>(
+    `SELECT task_id AS "taskId", goal, status, failure_reason AS "failureReason", tokens_used AS "tokensUsed"
+     FROM tasks ORDER BY task_id DESC LIMIT $1`,
+    [limit],
+  );
+  return rows;
+}
+
 /** LLD §8 GET /tasks/:id/steps: every finished step, in order, with its saved outcome. */
 export async function listSteps(taskId: number, db: Pick<pg.Pool, "query"> = pool) {
   const { rows } = await db.query(

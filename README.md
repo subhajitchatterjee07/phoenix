@@ -129,6 +129,28 @@ curl -s localhost:8000/tasks/1/steps/6/approve -H 'content-type: application/jso
 curl -s localhost:8000/tasks/1/outbox           # the email: PENDING → SENT
 ```
 
+### Or just talk to it in the terminal
+
+```text
+$ npm run phoenix
+Phoenix. Type a goal, or /help.
+phoenix> /attach nvda.txt orcl.txt
+phoenix> Compare the valuations of NVIDIA and Oracle
+task 1520 · planning…
+  ✓ 1 plan: for each of $input.sources: [summary (llm_summarize)] → report (write_report) → ok (request_approval)
+  ✓ 2 llm_summarize    NVIDIA: …
+  ✓ 3 llm_summarize    Oracle: …
+  ✓ 4 write_report     …
+══ Report ══ …
+  ? approve and continue? [y = approve / n = reject / Enter = decide later] y
+  ✓ 5 request_approval APPROVED by you
+  ✓ DONE · 5 steps · 974 tokens
+phoenix> /list
+```
+
+Attached files become the task's sources. Ctrl-C only stops watching: the task keeps running on the
+workers, and `/watch <id>`, `/show <id>`, `/approve <id>` pick it up later, even after a restart.
+
 By default everything runs against a **fake LLM** and a **fake email server** (free,
 deterministic, with fault injection). To use a real model, set `LLM_BASE_URL`, `LLM_API_KEY`
 and `LLM_MODEL` (any OpenRouter / OpenAI-compatible endpoint).
@@ -148,6 +170,7 @@ npm run chaos:p7b        # kill the tools server mid-call, then the worker
 | Method | Path | Does |
 |---|---|---|
 | POST | `/tasks` | Create a task; `input` is validated against the workflow's schema → `201 { taskId }` |
+| GET | `/tasks?limit=10` | Recent tasks, newest first |
 | GET | `/tasks/:id` | Status, failure reason, tokens used |
 | GET | `/tasks/:id/steps` | Every saved step: type, status, result or error, attempts, tokens |
 | GET | `/tasks/:id/outbox` | Delivery status of the task's emails |
@@ -179,7 +202,7 @@ TypeScript on Node 22 · Postgres 16 (the only queue, no broker) · Fastify · z
 logs) · vitest · Docker Compose · GitHub Actions · OpenAI-compatible LLM client (OpenRouter).
 
 ```
-src/        api.ts · worker.ts · dispatcher.ts · step.ts (replay engine) · heartbeat.ts
+src/        cli.ts (the terminal chat) · api.ts · worker.ts · dispatcher.ts · step.ts (replay engine) · heartbeat.ts
             queries.ts (every SQL statement) · planner.ts · plan.ts (validation) · interpreter.ts
             resolve.ts · steps.ts (step runners) · registry.ts · workflows.ts (v1) · workflow-v2.ts
 tools-server/  server.py (Python MCP server: calculate) · test_server.py

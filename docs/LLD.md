@@ -520,6 +520,7 @@ while (true) {
 | Method | Path | Does |
 |---|---|---|
 | POST | `/tasks` | body `{ goal, input, maxSteps?, tokenBudget? }` (`input` checked with the workflow's own schema, D-39) → insert PENDING → `201 { taskId }`; a bad body → `400 { error }` naming the field |
+| GET | `/tasks?limit=10` | PHX-078: the most recent tasks, newest first (limit 1–100): `taskId, goal, status, failureReason, tokensUsed` (the terminal's `/list`) |
 | GET | `/tasks/:id` | status, failureReason, tokensUsed |
 | GET | `/tasks/:id/steps` | events rows in step order: `stepId, stepType, status, result, error, attempts, tokens, createdAt` |
 | GET | `/tasks/:id/outbox` | delivery status of side effects: `stepId, kind, guarantee, recipient, status, attempts, lastError, nextAttemptAt, sentAt` (no payload) |

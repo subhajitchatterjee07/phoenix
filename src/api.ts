@@ -5,7 +5,7 @@ import { z } from "zod";
 import { config } from "./config.js"; // validates the environment before anything starts
 import { pool } from "./db.js";
 import { log } from "./log.js";
-import { createTask, decide, getTask, listOutbox, listSteps, stuckDeliveries, stuckTasks } from "./queries.js";
+import { createTask, decide, getTask, listOutbox, listSteps, listTasks, stuckDeliveries, stuckTasks } from "./queries.js";
 import { CURRENT_WORKFLOW_VERSION } from "./workflows.js";
 
 // LLD §8. The API writes only `tasks` (and later `decisions`), never `events` or `outbox`.
@@ -33,6 +33,11 @@ export function buildApi(db: pg.Pool = pool) {
     const body = parse(NewTaskBody, req.body, reply);
     if (!body) return reply;
     return reply.code(201).send({ taskId: await createTask({ ...body, workflowVersion: CURRENT_WORKFLOW_VERSION }, db) });
+  });
+
+  app.get<{ Querystring: { limit?: string } }>("/tasks", async (req, reply) => {
+    const limit = parse(z.coerce.number().int().min(1).max(100).default(10), req.query.limit, reply);
+    return limit === undefined ? reply : listTasks(limit, db); // PHX-078: the terminal's /list
   });
 
   app.get<{ Params: { id: string } }>("/tasks/:id", async (req, reply) => {
