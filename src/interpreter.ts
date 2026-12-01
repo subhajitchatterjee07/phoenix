@@ -7,7 +7,7 @@ import { RUNNERS, type Deps } from "./steps.js";
 
 const missing = (reason: string) => `not available (${reason})`;
 /** Steps whose permanent failure becomes "not available" instead of failing the task (D-48, D-52). */
-const DEGRADES = new Set(["llm_summarize", "fetch_page", "web_search"]);
+const DEGRADES = new Set(["llm_summarize", "fetch_page", "web_search", "calculate", "mcp_tool"]);
 
 /**
  * Workflow v2 (PLAN_FORMAT.md): run a validated plan's steps in order. Each step's args are
@@ -28,8 +28,8 @@ export async function runSteps(ctx: StepContext, plan: PlanItem[], scope: Scope,
     }
     const args = REGISTRY[item.type].args.safeParse(resolve(item.args, scope));
     if (!args.success) throw new TaskFailed(`plan step "${item.id}" (${item.type}): ${z.prettifyError(args.error)}`);
-    const inputs = item.type === "write_report" ? (args.data as { from: string[] }).from : [];
-    if (inputs.length && inputs.every((s) => s.startsWith("not available ("))) {
+    const inputs = item.type === "write_report" ? (args.data as { from: unknown[] }).from : [];
+    if (inputs.length && inputs.every((s) => typeof s === "string" && s.startsWith("not available ("))) {
       throw new TaskFailed(`plan step "${item.id}": every input failed, nothing to report on`);
     }
     const out = await RUNNERS[item.type](ctx, args.data as never, deps);

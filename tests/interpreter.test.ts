@@ -109,3 +109,23 @@ it("a fetched page's text feeds the next step; a 404 is a permanent failure that
   expect(rows[2].input_hash).toBe(inputHash("llm_summarize", { text: "St. Mary's: lunch 40 INR", focus: "lunch" }));
   expect(rows[3].input_hash).toBe(inputHash("write_report", { from: [rows[2].result_inline, "not available (fetch_page http://fake-web:9003/missing: HTTP 404)"] }));
 });
+
+// PHX-058: tool steps in a plan (the board's "done when": a plan with a calculate step runs end to end).
+it("calculate per school feeds a number into the report; a refused expression degrades (D-48)", async () => {
+  const calls: unknown[] = [];
+  const tools = { callTool: async (server: string, tool: string, args: Record<string, unknown>) => {
+    calls.push([server, tool, args]);
+    if (String(args.expression).includes("__")) throw new PermanentError("mcp phoenix-tools/calculate: not allowed in a calculation");
+    return 84000 * 12;
+  } };
+  const plan: PlanItem[] = [
+    { forEach: "$input.schools", as: "school", do: [{ id: "yearly", type: "calculate", args: { expression: "{{school.monthly}} * 12" } }] },
+    { id: "bad", type: "calculate", args: { expression: "__import__('os')" } },
+    { id: "report", type: "write_report", args: { from: "$yearly[*]" } },
+  ];
+  await runSteps(ctx, plan, { input: { schools: [{ monthly: 84000 }] }, results: {} }, { llm, goal: "g", mcp: tools });
+  const rows = await events();
+  expect(calls[0]).toEqual(["phoenix-tools", "calculate", { expression: "84000 * 12" }]);
+  expect(rows.map((r) => [r.step_type, r.status])).toEqual([["calculate", "OK"], ["calculate", "ERROR"], ["write_report", "OK"]]);
+  expect(rows[2].input_hash).toBe(inputHash("write_report", { from: [1008000] })); // the number itself, not text
+});

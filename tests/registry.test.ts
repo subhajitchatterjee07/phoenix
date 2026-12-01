@@ -7,7 +7,9 @@ const EXAMPLES: Record<StepType, { valid: object; invalid: object; why: RegExp }
   web_search: { valid: { query: "St. Mary's Pune school fees" }, invalid: { query: "" }, why: /query/ },
   fetch_page: { valid: { url: "http://fake-web:9003/schools/st-marys" }, invalid: { url: "not a url" }, why: /url/ },
   llm_summarize: { valid: { text: "page text", focus: "annual fees" }, invalid: { text: "", focus: "fees" }, why: /text/ },
-  write_report: { valid: { from: ["summary 1", "summary 2"] }, invalid: { from: [] }, why: /from/ },
+  calculate: { valid: { expression: "84000 * 12" }, invalid: { expression: "" }, why: /expression/ },
+  mcp_tool: { valid: { server: "phoenix-tools", tool: "calculate", input: { expression: "1+1" } }, invalid: { server: "phoenix-tools", tool: "calculate" }, why: /input/ },
+  write_report: { valid: { from: ["summary 1", 1008000, { mean: 2 }] }, invalid: { from: [] }, why: /from/ },
   request_approval: { valid: { report: "the report" }, invalid: {}, why: /report/ },
   send_email: {
     valid: { to: "boss@example.com", brief: "the report", guarantee: "AT_LEAST_ONCE" },
@@ -29,5 +31,5 @@ it("only send_email has a side effect (its outbox row is written with the event,
 });
 
 it("holds only types that can run today; later phases add theirs", () => {
-  expect(STEP_TYPES).toEqual(["web_search", "fetch_page", "llm_summarize", "write_report", "request_approval", "send_email"]);
+  expect(STEP_TYPES).toEqual(["web_search", "fetch_page", "calculate", "mcp_tool", "llm_summarize", "write_report", "request_approval", "send_email"]);
 });

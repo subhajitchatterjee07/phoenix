@@ -421,7 +421,7 @@ export const REGISTRY = {
   fetch_page:       { args: z.object({ url: z.string().url() }),                   sideEffect: null },
   llm_summarize:    { args: z.object({ textRef: z.number(), focus: z.string() }),  sideEffect: null },
   calculate:        { args: z.object({ expression: z.string() }),                  sideEffect: null },
-  analyze_data:     { args: z.object({ dataRef: z.number(), question: z.string() }), sideEffect: null },
+  // analyze_data: dropped with PHX-056 (1 Dec 2026)
   mcp_tool:         { args: z.object({ server: z.string(), tool: z.string(), input: z.record(z.unknown()) }),
                       sideEffect: null },          // read-only tools only (allowlist, §6.3)
   write_report:     { args: z.object({ fromSteps: z.array(z.number()) }),          sideEffect: null },
@@ -463,9 +463,9 @@ exposed over Streamable HTTP inside the compose network.
 | Tool | Does | Notes |
 |---|---|---|
 | `calculate` | Evaluate a maths expression safely | No `eval`. As built (PHX-055): a stdlib `ast` walker allowing only numbers, `+ - * / // % **` and brackets; ≤ 200 chars; exponent ≤ 100 (`9**9**9` would hang the server) |
-| `analyze_table` | pandas over a dataset fetched by an earlier step | Input is a reference/URL, not huge inline data |
-| `describe_stats` | mean, median, percentiles, correlations | |
-| `query_analytics` | Read-only SQL on an analytics DB | Read-only DB user; statement timeout |
+| ~~`analyze_table`~~ (dropped with PHX-056) | pandas over a dataset fetched by an earlier step | Input is a reference/URL, not huge inline data |
+| ~~`describe_stats`~~ (dropped with PHX-056) | mean, median, percentiles, correlations | |
+| ~~`query_analytics`~~ (dropped with PHX-056) | Read-only SQL on an analytics DB | Read-only DB user; statement timeout |
 
 Rules
 1. **Called only inside `step()`.** Its results are saved like an LLM result; replay never

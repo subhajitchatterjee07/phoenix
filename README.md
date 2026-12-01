@@ -180,7 +180,7 @@ migrations/ 001_init.sql · 002_provider_cooldown.sql · 003_workflow_version.sq
 | v0.2.0 | Durable replay, retries with backoff, the transactional outbox |
 | v0.3.0 | Leases, fencing tokens, atomic claim, a shared provider rate limit |
 | v0.4.0 | The REST API and human approvals |
-| next | Versioned workflows, JSON logs and alerts, and the **LLM planner** (workflow v2: plan → validate → run, with loops and references), recovery metrics (the chart above) and web steps (`web_search`, `fetch_page` with an SSRF allowlist), all done; in progress: a Python MCP tools server (`calculate` done) |
+| next | Versioned workflows, JSON logs and alerts, and the **LLM planner** (workflow v2: plan → validate → run, with loops and references), recovery metrics (the chart above) and web steps (`web_search`, `fetch_page` with an SSRF allowlist), all done; a Python MCP tools server with `calculate` and an allowlisted `mcp_tool` step, all done; next the tools chaos test and v1.0 |
 
 Known limitations, tracked openly: no authentication on approve / reject yet; a task that hits
 the same bug on every attempt retries forever (a dead-letter state is planned); step results
