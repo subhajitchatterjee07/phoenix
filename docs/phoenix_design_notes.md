@@ -520,3 +520,13 @@ them as not done (extra rule, extra write per step). Visibility comes from logs/
   Enter leaves it parked (a default "no" would fail the task by accident). Ctrl-C stops
   watching, never the task. Needed one API addition, `GET /tasks?limit=` (newest first) for
   `/list`. No new dependencies (readline, fetch).
+- fetch_page on the open web (PHX-079, 1 Dec 2026, closes B-59). Decided (your call): any public
+  site, safely. Rules: hosts in WEB_ALLOWED_HOSTS stay trusted (the fake web is private). Any
+  other host: http(s), port 80/443, and every IP it resolves to must be public (no loopback,
+  private, link-local / metadata, CGNAT, multicast, reserved; IPv4-mapped IPv6 counts as IPv4).
+  The check runs INSIDE the connection's `lookup` hook (node:http), so the IP checked is the IP
+  connected to: no DNS-rebinding gap. Node skips `lookup` for an IP literal, so literals are
+  checked before the request (found on review; `http://169.254.169.254/` would have got through).
+  Redirects are now followed by hand (≤ 5), each hop a new request through the same checks.
+  Reads ≤ 2 MB; text types only. Known limit: the text extraction is still tag stripping, so
+  menus and navigation come along (a readability extractor is a later improvement).

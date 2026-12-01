@@ -4,7 +4,8 @@ import Fastify from "fastify";
 
 // PHX-076: a fake web for fetch_page (and PHX-077's search). Any path is a page whose text is
 // generated from the path, so it's the same on every fetch; POST /pages sets a path's content;
-// /missing/* is a 404; /redirect/* is a 302 to a host outside any allowlist. GET /search?q= is a
+// /missing/* is a 404; /redirect/* is a 302 to a host outside any allowlist; /redirect-to?url=X is a
+// 302 to X (PHX-079: redirects are followed and every hop re-checked); /binary/* isn't text. GET /search?q= is a
 // search engine (PHX-077): 5 stable results per query linking to this server's own pages (built
 // from the request's Host, so a worker that searched via fake-web:9003 gets fetchable links);
 // POST /search { query: results } overrides a query (results change; replay must not). GET /stats counts
@@ -37,6 +38,9 @@ export function buildFakeWeb() {
     if (Math.random() < faults.rate5xx) return reply.code(503).send("unavailable (fake)");
     if (path.startsWith("/missing/")) return reply.code(404).send("not found (fake)");
     if (path.startsWith("/redirect/")) return reply.redirect("http://evil.example/internal", 302);
+    if (path === "/redirect-to") return reply.redirect(new URL(req.url, "http://x").searchParams.get("url") ?? "/", 302);
+    if (path === "/loop") return reply.redirect("/loop", 302); // redirects to itself forever
+    if (path.startsWith("/binary/")) return reply.type("application/octet-stream").send(Buffer.from([0, 1, 2]));
     const digest = createHash("sha256").update(path).digest("hex").slice(0, 8);
     const text = pages.get(path) ?? `<html><body><h1>Page ${path}</h1><p>Fake page ${digest}: facts about ${path}.</p></body></html>`;
     return reply.type("text/html").send(text);
