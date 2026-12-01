@@ -28,6 +28,7 @@ export function createApi(base: string) {
     },
     cancel: (id: number, by: string) => call(`/tasks/${id}/cancel`, { by }),
     resume: (id: number) => call(`/tasks/${id}/resume`, {}),
+    replan: (id: number) => call<{ taskId: number }>(`/tasks/${id}/replan`, {}),
   };
 }
 
@@ -54,11 +55,12 @@ export const planRejected = (failureReason: string | null) => /^TaskFailed: (inv
 /** What a task in this status can do next: [menu label, the command it runs]. */
 export function actionsFor(status: string, failureReason: string | null = null): [string, string][] {
   const show: [string, string] = ["Show its steps and report", "/show"];
-  if (status === "FAILED" && planRejected(failureReason)) return [show];
-  if (status === "FAILED" || status === "CANCELLED") return [show, ["Resume it (saved steps aren't redone)", "/resume"]];
+  const again: [string, string] = ["Run it again as a new task (planned afresh)", "/replan"];
+  if (status === "FAILED" && planRejected(failureReason)) return [show, again];
+  if (status === "FAILED" || status === "CANCELLED") return [show, ["Resume it (saved steps aren't redone)", "/resume"], again];
   if (status === "WAITING_APPROVAL") return [show, ["Approve", "/approve"], ["Reject", "/reject"], ["Cancel it", "/cancel"]];
   if (status === "RUNNING" || status === "PENDING") return [show, ["Watch it", "/watch"], ["Cancel it", "/cancel"]];
-  return [show];
+  return status === "DONE" ? [show, again] : [show];
 }
 
 export const oneLine = (v: unknown) => (typeof v === "string" ? v : JSON.stringify(v)).replace(/\s+/g, " ");

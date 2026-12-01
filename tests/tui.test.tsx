@@ -23,6 +23,13 @@ function fakeApi(f: Fake): Api {
     decide: async (id, approve, by) => (f.calls.push(`decide ${id} ${approve} ${by}`), 9),
     cancel: async (id, by) => f.calls.push(`cancel ${id} ${by}`),
     resume: async (id) => f.calls.push(`resume ${id}`),
+    replan: async (id) => {
+      const old = find(id);
+      const taskId = f.tasks.length + 1;
+      f.tasks.push({ ...old, taskId, status: "RUNNING", failureReason: null });
+      f.calls.push(`replan ${id}`);
+      return { taskId };
+    },
   };
 }
 const step = (stepId: number, stepType: string, result: unknown, status = "OK"): Step => ({ stepId, stepType, status, result, error: status === "OK" ? null : String(result), tokens: 5 });
@@ -77,6 +84,8 @@ it("ctrl-t opens your tasks; ↓ and Enter pick one; its action menu fits its st
   await until(() => f.calls.includes("resume 1"));
   expect(app.lastFrame()).not.toContain("what now?"); // the overlay is gone
   expect(app.lastFrame()).toContain("ask Phoenix anything…"); // ctrl-t didn't leave a "t" in the input box
+  // ...not even for one frame: a "t" that's visible, even briefly, can be submitted as a goal by an Enter.
+  expect(app.frames.some((frame) => /│ › t\s/.test(frame))).toBe(false);
 });
 
 it("a task waiting for approval: y approves it (the input box doesn't swallow the key)", async () => {
@@ -107,17 +116,23 @@ it("esc stops watching (no more polling) but doesn't cancel the task", async () 
   expect(f.calls.some((c) => c.startsWith("cancel"))).toBe(false);
 });
 
-it("a task whose plan was rejected says to ask again, and isn't offered Resume (it would replay the same plan)", async () => {
+it("a task whose plan was rejected isn't offered Resume (it would replay the same plan); 'Run it again' makes a new task and follows it", async () => {
   const f: Fake = { tasks: [{ taskId: 1, goal: "top 10 in India", status: "FAILED", failureReason: 'TaskFailed: invalid plan: plan[0].forEach: must be "$input.<a list>"', tokensUsed: 9 }], steps: {}, calls: [] };
   app = render(<App api={fakeApi(f)} by="me" pollMs={10} />);
   await sleep(50);
   await type("/show 1");
   await type(KEY.enter);
   const flat = () => all().replace(/\s+/g, " "); // the long line wraps in a 100-column terminal
-  await until(() => flat().includes("its plan was rejected: type the goal again to plan it afresh"));
+  await until(() => flat().includes("its plan was rejected: /replan 1 runs it again, planned afresh"));
   expect(flat()).not.toContain("/resume 1");
   await type(KEY.ctrlT);
+  await until(() => app!.lastFrame()!.includes("Your tasks")); // the list loads over the API: wait before Enter
   await type(KEY.enter);
   await until(() => app!.lastFrame()!.includes("what now?"));
   expect(app.lastFrame()).not.toContain("Resume it");
+  await type(KEY.down);
+  await type(KEY.enter); // "Run it again as a new task"
+  await until(() => f.calls.includes("replan 1"));
+  await until(() => flat().includes("running task 1 again as task 2, planned afresh"));
+  await until(() => f.calls.includes("task 2")); // and it follows the new task
 });

@@ -5,7 +5,7 @@ import { z } from "zod";
 import { config } from "./config.js"; // validates the environment before anything starts
 import { pool } from "./db.js";
 import { log } from "./log.js";
-import { cancelTask, createTask, decide, getTask, listOutbox, listSteps, listTasks, resumeTask, stuckDeliveries, stuckTasks } from "./queries.js";
+import { cancelTask, createTask, decide, getTask, listOutbox, listSteps, listTasks, replanTask, resumeTask, stuckDeliveries, stuckTasks } from "./queries.js";
 import { CURRENT_WORKFLOW_VERSION } from "./workflows.js";
 
 // LLD §8. The API writes only `tasks` (and later `decisions`), never `events` or `outbox`.
@@ -86,6 +86,16 @@ export function buildApi(db: pg.Pool = pool) {
     if (!task) return reply.code(404).send({ error: `no task ${id}` });
     const status = await resumeTask(id, db);
     return status ? { taskId: id, status } : reply.code(409).send({ error: `task ${id} is ${task.status}: only CANCELLED or FAILED tasks resume` });
+  });
+
+  // PHX-084: a finished task, run again as a new task planned afresh → 201 { taskId } (the new one).
+  app.post<{ Params: { id: string } }>("/tasks/:id/replan", async (req, reply) => {
+    const id = parse(TaskId, req.params.id, reply);
+    if (id === undefined) return reply;
+    const task = await getTask(id, db);
+    if (!task) return reply.code(404).send({ error: `no task ${id}` });
+    const taskId = await replanTask(id, CURRENT_WORKFLOW_VERSION, db);
+    return taskId ? reply.code(201).send({ taskId }) : reply.code(409).send({ error: `task ${id} is ${task.status}: only a finished task runs again` });
   });
 
   // L5 alerts (LLD §12): a monitor polls this; two empty lists = healthy.

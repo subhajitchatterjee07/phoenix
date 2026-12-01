@@ -52,3 +52,31 @@ it("a reply that isn't JSON is asked again (D-46); the saved step records both a
   expect(await makePlan(ctx(), task, sloppy)).toEqual(DEFAULT_PLAN);
   expect(await loadEvent(taskId, 1, db)).toMatchObject({ status: "OK", attempts: 2 });
 });
+
+// PHX-084 (D-60): self-correction inside make_plan, with a scripted LLM.
+const GOOD = [{ id: "s", type: "llm_summarize", args: { text: "hi", focus: "f" } }];
+const BAD = [{ forEach: "$input.nope", as: "x", do: [{ id: "s", type: "llm_summarize", args: { text: "{{x}}", focus: "f" } }] }];
+function scripted(...plans: unknown[]) {
+  const seen: { role: string; content: string }[][] = [];
+  return { seen, chat: async (messages: { role: string; content: string }[]) => {
+    seen.push(messages.map((m) => ({ ...m })));
+    return { content: JSON.stringify(plans[seen.length - 1]), tokens: 100 };
+  } };
+}
+
+it("an invalid plan is sent back with the validator's reason; the corrected one is the only plan saved", async () => {
+  const llm2 = scripted(BAD, GOOD);
+  expect(await makePlan(ctx(), task, llm2 as never)).toEqual(GOOD);
+  expect(llm2.seen).toHaveLength(2);
+  const correction = llm2.seen[1]!.at(-1)!.content;
+  expect(correction).toMatch(/^That plan was rejected: invalid plan: plan\[0\]\.forEach: must be "\$input\.<a list in the task input>", got "\$input\.nope"/);
+  expect(llm2.seen[1]!.at(-2)).toEqual({ role: "assistant", content: JSON.stringify(BAD) }); // it sees its own plan
+  expect(await loadEvent(taskId, 1, db)).toMatchObject({ result: GOOD, tokens: 200, attempts: 1 }); // both calls paid, one step
+});
+
+it("still invalid after 2 corrections: 3 calls, and the last plan is saved for the task to fail on", async () => {
+  const llm3 = scripted(BAD, BAD, BAD, GOOD);
+  expect(await makePlan(ctx(), task, llm3 as never)).toEqual(BAD);
+  expect(llm3.seen).toHaveLength(3);
+  expect(await loadEvent(taskId, 1, db)).toMatchObject({ result: BAD, tokens: 300 });
+});

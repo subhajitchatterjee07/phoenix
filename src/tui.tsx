@@ -17,7 +17,7 @@ const LABEL: Record<string, string> = {
   make_plan: "plan", web_search: "search", fetch_page: "read", llm_summarize: "summarise", write_report: "report",
   request_approval: "approval", send_email: "email", calculate: "calculate", mcp_tool: "tool",
 };
-const HELP = "Type a goal and press Enter. ctrl-t: your tasks · esc: stop watching · /attach <files> · /resume <id> · /cancel <id> · /quit";
+const HELP = "Type a goal and press Enter. ctrl-t: your tasks · esc: stop watching · /attach <files> · /resume <id> · /replan <id> · /cancel <id> · /quit";
 
 /** A saved step as one readable line: what it did, not its raw JSON. */
 export function describe(s: Step): string {
@@ -77,7 +77,7 @@ export function App({ api, by, pollMs = 1_000 }: { api: Api; by: string; pollMs?
         }
         if (t.status === "DONE") out.push({ key: `${current}:end`, text: `  ✓ done · ${steps.length} steps · ${t.tokensUsed.toLocaleString()} tokens`, color: "green" });
         if (t.status === "FAILED" || t.status === "CANCELLED") {
-          const next = planRejected(t.failureReason) ? "its plan was rejected: type the goal again to plan it afresh" : `/resume ${current} to continue`;
+          const next = planRejected(t.failureReason) ? `its plan was rejected: /replan ${current} runs it again, planned afresh` : `/resume ${current} to continue`;
           out.push({ key: `${current}:end`, text: `  ✗ ${t.status.toLowerCase()}: ${t.failureReason ?? ""}  (${next})`, color: "red" });
         }
         add(...out);
@@ -113,6 +113,10 @@ export function App({ api, by, pollMs = 1_000 }: { api: Api; by: string; pollMs?
         await api.resume(id);
         add(note(`resumed task ${id}: saved steps replay for free`, "cyan"));
         follow(id);
+      } else if (cmd === "/replan") {
+        const { taskId } = await api.replan(id);
+        add(note(`running task ${id} again as task ${taskId}, planned afresh`, "cyan"));
+        follow(taskId);
       } else if (cmd === "/cancel") {
         await api.cancel(id, by);
         add(note(`cancelled task ${id}`, "yellow"));
@@ -141,7 +145,7 @@ export function App({ api, by, pollMs = 1_000 }: { api: Api; by: string; pollMs?
         setAttached((prev) => [...prev, ...texts]);
         return add(note(`attached ${args.join(", ")}: they go with your next goal`, "cyan"));
       }
-      if (["/show", "/watch", "/resume", "/cancel", "/approve", "/reject"].includes(cmd) && id) return await run(cmd, id);
+      if (["/show", "/watch", "/resume", "/replan", "/cancel", "/approve", "/reject"].includes(cmd) && id) return await run(cmd, id);
       if (cmd.startsWith("/")) return add(note(`unknown command ${cmd}`, "yellow"));
       const { taskId } = await api.create(line, attached.length ? { sources: attached } : {});
       setAttached([]);
@@ -172,8 +176,9 @@ export function App({ api, by, pollMs = 1_000 }: { api: Api; by: string; pollMs?
       return void run(overlay.actions[overlay.index]![1], overlay.task.taskId);
     }
     if (key.ctrl && ch === "t") {
-      const before = typed.current;
-      setTimeout(() => setInput(before), 0); // after the text box's own update from the same keypress
+      // The text box saw this keypress first (its handler is registered first) and queued a "t".
+      // Undo it in the same keypress, before any render: no timer, so an Enter can't submit "t".
+      setInput(typed.current);
       return void openTasks().catch((err: unknown) => add(note(friendlyError(err, api.base), "red")));
     }
     if (waiting && (ch === "y" || ch === "n")) return void run(ch === "y" ? "/approve" : "/reject", current);

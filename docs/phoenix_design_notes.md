@@ -572,3 +572,13 @@ them as not done (extra rule, extra write per step). Visibility comes from logs/
   is gone (the TUI replaced it); menuKey and actionsFor live on in the overlay. Piped input keeps
   the plain chat. Known quirk: ink-text-input drops characters written faster than one render
   (not reachable by typing; a paste is one chunk).
+- A rejected plan (PHX-084, 1 Dec 2026, D-60). Your task 1532 failed validation, and resuming it
+  could never help: resume replays the saved plan. Decided (your call): both.
+  (A) Self-correction inside make_plan: each reply is validated before the step returns; an invalid
+  plan goes back to the model with the validator's reason, up to 2 times; only a valid plan is
+  saved, so replay stays exact (the corrections are one step). (B) "Run it again":
+  POST /tasks/:id/replan copies goal, input and limits into a NEW task (any finished status, so it
+  also re-runs a DONE task for fresh data); the old task is untouched, so history isn't rewritten.
+  Also found while testing: ctrl-t's stray "t" was restored on a setTimeout, a race. Under load an
+  Enter could submit "t" as a goal (the flaky test showed a task "t"). Now undone in the same
+  keypress; a test checks no frame ever shows it.

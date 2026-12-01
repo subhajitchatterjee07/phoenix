@@ -145,10 +145,10 @@ it("menu keys: ↑/↓ and k/j move and wrap around; Enter picks; Esc, q and Ctr
 
 it("each status offers only the actions it allows", () => {
   const cmds = (status: string) => actionsFor(status).map(([, c]) => c);
-  expect(cmds("FAILED")).toEqual(["/show", "/resume"]);
-  expect(cmds("CANCELLED")).toEqual(["/show", "/resume"]);
-  expect(actionsFor("FAILED", "TaskFailed: invalid plan: x").map(([, c]) => c)).toEqual(["/show"]); // resume would replay the bad plan
+  expect(cmds("FAILED")).toEqual(["/show", "/resume", "/replan"]);
+  expect(cmds("CANCELLED")).toEqual(["/show", "/resume", "/replan"]);
+  expect(actionsFor("FAILED", "TaskFailed: invalid plan: x").map(([, c]) => c)).toEqual(["/show", "/replan"]); // resume would replay the bad plan
   expect(cmds("RUNNING")).toEqual(["/show", "/watch", "/cancel"]);
   expect(cmds("WAITING_APPROVAL")).toEqual(["/show", "/approve", "/reject", "/cancel"]);
-  expect(cmds("DONE")).toEqual(["/show"]);
+  expect(cmds("DONE")).toEqual(["/show", "/replan"]);
 });

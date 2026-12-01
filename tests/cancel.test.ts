@@ -53,3 +53,23 @@ it("a FAILED task resumes too; the status rules answer 409, and an unknown task 
   expect((await post(`/tasks/${id}/resume`)).statusCode).toBe(409);
   expect((await post("/tasks/999999/cancel")).statusCode).toBe(404);
 });
+
+// PHX-084: run a finished task again as a new task.
+it("replan: a finished task runs again as a NEW PENDING task with the same goal, input and limits; the old one is untouched", async () => {
+  const { taskId: old } = (await post("/tasks", { goal: "top 10 in India", input: { sources: ["a"] }, maxSteps: 20, tokenBudget: 5000 })).json();
+  await db.query("UPDATE tasks SET status = 'FAILED', failure_reason = 'TaskFailed: invalid plan: x' WHERE task_id = $1", [old]);
+  const res = await post(`/tasks/${old}/replan`);
+  expect(res.statusCode).toBe(201);
+  const fresh = res.json().taskId;
+  const row = async (id: number) => (await db.query("SELECT goal, input, max_steps, token_budget, status, failure_reason, workflow_version FROM tasks WHERE task_id = $1", [id])).rows[0];
+  expect(await row(fresh)).toEqual({ goal: "top 10 in India", input: { sources: ["a"] }, max_steps: 20, token_budget: 5000, status: "PENDING", failure_reason: null, workflow_version: 2 });
+  expect(await row(old)).toMatchObject({ status: "FAILED", failure_reason: "TaskFailed: invalid plan: x" });
+  await db.query("UPDATE tasks SET status = 'DONE' WHERE task_id = $1", [fresh]);
+});
+
+it("replan: 409 for a task that isn't finished, 404 for none", async () => {
+  const id = await seedRunningTask(db, "still running");
+  expect((await post(`/tasks/${id}/replan`)).statusCode).toBe(409);
+  expect((await post("/tasks/999999/replan")).statusCode).toBe(404);
+  await db.query("UPDATE tasks SET status = 'DONE' WHERE task_id = $1", [id]);
+});
