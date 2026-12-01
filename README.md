@@ -153,7 +153,7 @@ Phoenix is built the way a team ships production software:
   on the way.
 - **Tests that can fail.** Every new test is checked by breaking the code it protects on purpose
   (removing a lock, an index condition, a retry rule) and watching it go red.
-- **A chaos gate per phase.** Each phase ships only when its chaos test passes. Chaos 0, 1, 3, 4, 5
+- **A chaos gate per phase.** Each phase ships only when its chaos test passes. Chaos 0, 1, 3, 4, 5,
   6, 7 and 7b run in CI on every PR; Chaos 2 (5 minutes, 20 kills) runs before every release. Flaky
   tests are root-caused, not re-run until green.
 - **Releases.** `dev` is the integration branch; `main` only receives release PRs after the full
