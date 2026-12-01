@@ -474,6 +474,11 @@ Rules
    Slack, write a row) is a side effect: it gets its own registry type that writes an outbox row,
    and the dispatcher performs it.
 3. **Allowlist** in `tools/mcp.ts`: `{ server → [tools] }`. Anything else → PermanentError.
+   As built (PHX-057): `MCP_ALLOWLIST` (JSON) plus a server → URL map (`phoenix-tools` →
+   `MCP_TOOLS_URL`); checked before connecting. One connection per call (servers are stateless).
+   A tool error result is permanent; both SDKs also report bad arguments and unknown tools that
+   way. FastMCP's `{ result: x }` wrapper for non-object returns is unwrapped. Timeout: the SDK's
+   default (60 s).
 4. **Stateless.** The tools server keeps no state between calls (inputs carry everything),
    so restarting it is always safe.
 5. This is a direct worker → server call, an allowed exception to "components never call each
