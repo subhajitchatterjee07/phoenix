@@ -18,8 +18,8 @@ const tavily = createServer((req, res) => {
 let url = "";
 const web = (tavilyKey?: string) => createWeb({ allowedHosts: [], timeoutMs: 2_000, searchUrl: url, search: "tavily", tavilyKey });
 const RESULTS = { results: [
-  { title: "NVIDIA market cap", url: "https://example.com/nvda", content: "…", score: 0.9 },
-  { title: "Oracle", url: "https://example.com/orcl", content: "…", score: 0.8 },
+  { title: "NVIDIA market cap", url: "https://example.com/nvda", content: `NVIDIA is worth $4T. ${"x".repeat(600)}`, score: 0.9 },
+  { title: "Oracle", url: "https://example.com/orcl", score: 0.8 },
 ] };
 
 beforeAll(async () => {
@@ -32,10 +32,13 @@ beforeEach(() => {
   reply = { status: 200, body: RESULTS };
 });
 
-it("keyless by default: POSTs the query with the keyless header and no key; maps results to { title, url } and topUrl", async () => {
+it("keyless by default: POSTs the query with the keyless header and no key; keeps title, url and a 500-char snippet", async () => {
   expect(await web().search("NVIDIA valuation")).toEqual({
     query: "NVIDIA valuation",
-    results: [{ title: "NVIDIA market cap", url: "https://example.com/nvda" }, { title: "Oracle", url: "https://example.com/orcl" }],
+    results: [
+      { title: "NVIDIA market cap", url: "https://example.com/nvda", snippet: `NVIDIA is worth $4T. ${"x".repeat(479)}` },
+      { title: "Oracle", url: "https://example.com/orcl" }, // no content, no snippet; score is dropped
+    ],
     topUrl: "https://example.com/nvda",
   });
   expect(seen[0]!.body).toEqual({ query: "NVIDIA valuation", max_results: 5 });

@@ -7,7 +7,7 @@ import { classifyHttp, Fenced, PermanentError, TransientError } from "../step.js
 
 export type WebSettings = { allowedHosts: string[]; timeoutMs: number; searchUrl: string; search?: "fake" | "tavily"; tavilyKey?: string | undefined };
 export const TAVILY_SEARCH_URL = "https://api.tavily.com/search";
-export type SearchResult = { query: string; results: { title: string; url: string }[]; topUrl: string };
+export type SearchResult = { query: string; results: { title: string; url: string; snippet?: string }[]; topUrl: string };
 const MAX_CHARS = 20_000; // well under INLINE_RESULT_MAX_BYTES (64 KB, B-11)
 
 /** Visible text of a page: tags dropped, whitespace collapsed, capped. */
@@ -123,7 +123,9 @@ export function createWeb(settings: WebSettings, resolve: Resolve = (host) => dn
         throw new TransientError(`web_search "${query}": ${(err as Error).message}`);
       }
       if (!res.ok) throw classifyHttp(res.status, `web_search "${query}": HTTP ${res.status}`, res.headers.get("retry-after"));
-      const results = ((await res.json()) as { results: { title: string; url: string }[] }).results.map(({ title, url }) => ({ title, url }));
+      // Tavily's `content` is a relevant extract of the page: keep it (capped), so a plan can summarise search results directly.
+      const raw = (await res.json()) as { results: { title: string; url: string; content?: string }[] };
+      const results = raw.results.map(({ title, url, content }) => (content ? { title, url, snippet: content.slice(0, 500) } : { title, url }));
       if (!results.length) throw new PermanentError(`web_search "${query}": no results`);
       return { query, results: results.slice(0, 5), topUrl: results[0]!.url };
     },
