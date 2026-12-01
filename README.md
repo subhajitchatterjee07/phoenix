@@ -161,7 +161,7 @@ and `LLM_MODEL` (any OpenRouter / OpenAI-compatible endpoint).
 ### Break it yourself
 
 ```bash
-npm test                 # 272 unit tests (and 14 pytest tests in tools-server/)
+npm test                 # 325 unit tests (and 14 pytest tests in tools-server/)
 npm run chaos:p2         # kill -9 a worker 20 times during one task
 npm run chaos:p5         # kill one worker, freeze another for 60 s
 npm run chaos:p6         # restart everything while a task waits for approval
@@ -189,7 +189,7 @@ Phoenix is built the way a team ships production software:
   low-level design (schema, state machines, every query) before code. Each gap the
   implementation exposed was decided explicitly and recorded:
   [`docs/phoenix_design_notes.md`](docs/phoenix_design_notes.md) holds the full decision log.
-- **Reviewed pull requests.** About 95 PRs, one ticket each (until #88, capped at 100 changed
+- **Reviewed pull requests.** About 110 PRs, one ticket each (until #88, capped at 100 changed
   lines by CI), each explaining *why*, the crash scenario it handles, and what went wrong
   on the way.
 - **Tests that can fail.** Every new test is checked by breaking the code it protects on purpose
@@ -198,7 +198,7 @@ Phoenix is built the way a team ships production software:
   6, 7 and 7b run in CI on every PR; Chaos 2 (5 minutes, 20 kills) runs before every release. Flaky
   tests are root-caused, not re-run until green.
 - **Releases.** `dev` is the integration branch; `main` only receives release PRs after the full
-  suite passes. Five releases: `v0.1.0` → `v1.0.0`.
+  suite passes. Six releases: `v0.1.0` → `v1.1.0`.
 
 ## Tech stack
 
@@ -224,6 +224,7 @@ migrations/ 001_init.sql · 002_provider_cooldown.sql · 003_workflow_version.sq
 | v0.3.0 | Leases, fencing tokens, atomic claim, a shared provider rate limit |
 | v0.4.0 | The REST API and human approvals |
 | v1.0.0 | Versioned workflows, JSON logs and alerts; the **LLM planner** (workflow v2: plan → validate → run, with loops and references); web steps (`web_search`, `fetch_page` with an SSRF allowlist); a Python MCP tools server (`calculate`, allowlisted `mcp_tool`); recovery metrics; tested on a real model |
+| v1.1.0 | A Codex-style **terminal app** (`npm run phoenix`, on Ink); **live web**: Tavily search and SSRF-safe fetching of any public page; **cancel and resume**; **run again** and a planner that corrects its own invalid plans; **approval mode** (review and revise the plan, OK or skip each step that acts) |
 
 Known limitations, tracked openly: no authentication on approve / reject yet; a task that hits
 the same bug on every attempt retries forever (a dead-letter state is planned); step results
