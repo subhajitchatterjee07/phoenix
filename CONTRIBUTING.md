@@ -51,6 +51,9 @@ A named human is always the commit author. When Claude wrote the code, add a
 3. Merge with a merge commit, then tag `main` with an annotated tag and publish a release page:
    `git tag -a vX.Y.Z -m "vX.Y.Z: <summary>" && git push origin vX.Y.Z`, then
    `gh release create vX.Y.Z --verify-tag --title "vX.Y.Z" --notes-file <notes.md>`.
+4. Bring `main` back into `dev` (a PR `main`-based → `dev`, merged with a merge commit), so `dev`
+   contains the release merge commit. Otherwise the next release PR is "behind main" and
+   branch protection asks for an update.
 
 ## Hotfixes
 Branch `hotfix/...` from `main`, PR into `main`, tag a patch version, then open a PR
