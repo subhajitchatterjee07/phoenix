@@ -38,6 +38,21 @@ jobs:
       - run: npm run lint
       - run: npm test
 
+  tools:
+    name: tools server (pytest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5 # a broken exponent cap hangs rather than fails
+    defaults:
+      run:
+        working-directory: tools-server
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt pytest==8.4.2
+      - run: python -m pytest -q
+
   e2e:
     name: end-to-end (docker compose)
     runs-on: ubuntu-latest

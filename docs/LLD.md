@@ -40,7 +40,8 @@ phoenix/
   migrations/         # 001_init.sql = DDL (§2); later changes are new numbered files
   tools-server/       # Python, separate image
     server.py         # MCP server: calculate, analyze_table, describe_stats ... (§6.3)
-    pyproject.toml
+    requirements.txt  # one pin (mcp); pytest in CI
+    test_server.py    # pytest
   testing/
     fake-llm.ts       # injectable 429 / timeout / latency
     fake-email.ts     # honours Idempotency-Key, counts deliveries
@@ -461,7 +462,7 @@ exposed over Streamable HTTP inside the compose network.
 
 | Tool | Does | Notes |
 |---|---|---|
-| `calculate` | Evaluate a maths expression safely | No `eval`; use a safe evaluator (e.g. `simpleeval` or `sympy` parsing) |
+| `calculate` | Evaluate a maths expression safely | No `eval`. As built (PHX-055): a stdlib `ast` walker allowing only numbers, `+ - * / // % **` and brackets; ≤ 200 chars; exponent ≤ 100 (`9**9**9` would hang the server) |
 | `analyze_table` | pandas over a dataset fetched by an earlier step | Input is a reference/URL, not huge inline data |
 | `describe_stats` | mean, median, percentiles, correlations | |
 | `query_analytics` | Read-only SQL on an analytics DB | Read-only DB user; statement timeout |

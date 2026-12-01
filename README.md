@@ -166,7 +166,8 @@ logs) · vitest · Docker Compose · GitHub Actions · OpenAI-compatible LLM cli
 src/        api.ts · worker.ts · dispatcher.ts · step.ts (replay engine) · heartbeat.ts
             queries.ts (every SQL statement) · planner.ts · plan.ts (validation) · interpreter.ts
             resolve.ts · steps.ts (step runners) · registry.ts · workflows.ts (v1) · workflow-v2.ts
-testing/    fake-llm.ts · fake-email.ts · chaos/ (one script per guarantee)
+tools-server/  server.py (Python MCP server: calculate) · test_server.py
+testing/    fake-llm.ts · fake-email.ts · fake-web.ts · chaos/ (one script per guarantee)
 docs/       HLD.md · LLD.md · PLAN_FORMAT.md · phoenix_design_notes.md
 migrations/ 001_init.sql · 002_provider_cooldown.sql · 003_workflow_version.sql
 ```
@@ -179,7 +180,7 @@ migrations/ 001_init.sql · 002_provider_cooldown.sql · 003_workflow_version.sq
 | v0.2.0 | Durable replay, retries with backoff, the transactional outbox |
 | v0.3.0 | Leases, fencing tokens, atomic claim, a shared provider rate limit |
 | v0.4.0 | The REST API and human approvals |
-| next | Versioned workflows, JSON logs and alerts, and the **LLM planner** (workflow v2: plan → validate → run, with loops and references), recovery metrics (the chart above) and web steps (`web_search`, `fetch_page` with an SSRF allowlist), all done; next a Python MCP tools server |
+| next | Versioned workflows, JSON logs and alerts, and the **LLM planner** (workflow v2: plan → validate → run, with loops and references), recovery metrics (the chart above) and web steps (`web_search`, `fetch_page` with an SSRF allowlist), all done; in progress: a Python MCP tools server (`calculate` done) |
 
 Known limitations, tracked openly: no authentication on approve / reject yet; a task that hits
 the same bug on every attempt retries forever (a dead-letter state is planned); step results
