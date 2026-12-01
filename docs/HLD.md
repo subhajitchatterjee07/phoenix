@@ -62,7 +62,7 @@ duplicate emails, no re-paid LLM work for finished steps, and the same result.
 | Crash between two related writes | Lost email, lost approval | Related writes go in **one transaction** (events + outbox; decision + task status) |
 | Crash after calling an external API, before recording it | Duplicate email | **Transactional outbox** + dispatcher sending with an **idempotency key** |
 | LLM provider 429 / timeouts / 5xx | Failed steps | Transient → retry with exponential backoff + jitter (Retry-After respected); permanent → record and continue |
-| Deploy rotating pods mid-task | Same as a crash | Same as a crash (L5 adds rules for code changes, see §10) |
+| Deploy rotating pods mid-task | Same as a crash | Same as a crash; a code change that moves steps is a new `workflow_version`, and tasks replay the version they started on (LLD §12) |
 | Human takes days to approve | Leases held forever, lost state | Task moves to `WAITING_APPROVAL` and **releases its lease**; state lives in Postgres |
 | LLM non-determinism on replay | Diverging history | Every unpredictable call happens **inside a step**; replay returns saved results |
 | Runaway plan / loops | Cost | Max steps and cost budget per task (P7) |
@@ -216,8 +216,8 @@ microservices), plus a separate stateless Python tools server:
 | Item | Needed before |
 |---|---|
 | ~~H5: shared LLM rate limiter across workers; retry budgets; behaviour under sustained overload~~ | Decided 22 Nov 2026 (capacity table note above, LLD §4.3) |
-| L5: changing workflow code while tasks are in flight (version pinning per task) | Redeploying during long runs |
-| L5: observability (structured logs per task/step, traces across takeovers, alerts for stuck tasks and stuck outbox rows) | Phase 8 |
+| ~~L5: changing workflow code while tasks are in flight (version pinning per task)~~ | Decided 29 Nov 2026: `workflow_version` pinned per task; workers claim only versions they have (LLD §12) |
+| ~~L5: observability (structured logs per task/step, traces across takeovers, alerts for stuck tasks and stuck outbox rows)~~ | Decided 29 Nov 2026: pino JSON logs with taskId/stepId/token; two stuck queries; OpenTelemetry later (LLD §12) |
 | Plan validation rules (allowed step types, argument schemas) | Phase 7 |
 
 ---

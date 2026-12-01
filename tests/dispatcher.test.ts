@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import type pg from "pg";
-import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { dispatchOnce } from "../src/dispatcher.js";
 import { saveEvent } from "../src/queries.js";
 import { PermanentError, TransientError } from "../src/step.js";
@@ -30,6 +30,7 @@ beforeAll(async () => {
   taskId = await seedRunningTask(db, "goal");
 });
 afterAll(() => Promise.all([fake.close(), drop()]));
+afterEach(() => vi.restoreAllMocks());
 beforeEach(async () => {
   await db.query("DELETE FROM outbox");
   await fake.inject({ method: "POST", url: "/reset" });
@@ -48,10 +49,12 @@ const failure = async () =>
   (await db.query(`SELECT status, attempts, last_error, extract(epoch FROM next_attempt_at - now())::float AS wait_s FROM outbox ORDER BY step_id LIMIT 1`)).rows[0];
 
 it.each([
-  ["a transient error", new TransientError("HTTP 503"), 0, 1], // attempt 1: full jitter in [0, 1 s)
-  ["an unclassified error (D-29)", new Error("socket hang up"), 0, 1],
+  ["a transient error", new TransientError("HTTP 503"), 0.5, 1], // attempt 1, jitter pinned at its max: 1 s
+  ["an unclassified error (D-29)", new Error("socket hang up"), 0.5, 1],
   ["a 429 with Retry-After 60 s (capped at 30 s)", new TransientError("HTTP 429", 60_000), 29, 30],
 ])("%s counts an attempt, keeps the error, backs off; the row behind it is sent meanwhile", async (_, err, minS, maxS) => {
+  // Pinned (B-52): a tiny random backoff made the wait read as negative, or the failed row due again.
+  vi.spyOn(Math, "random").mockReturnValue(1);
   await queueEmail();
   await queueEmail();
   await dispatchOnce(db, failWith(err));

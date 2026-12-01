@@ -1,6 +1,7 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import type pg from "pg";
 import { config } from "./config.js";
+import { log } from "./log.js";
 import { cooldownRemainingMs, extendCooldown, loadDecision, loadEvent, parkForApproval, saveEvent, type Decision, type OutboxRow } from "./queries.js";
 
 /**
@@ -182,6 +183,7 @@ export async function step<A, T>(
   options: StepOptions<T> = {},
 ): Promise<StepResult<T>> {
   const stepId = ctx.nextStepId++; // assigned in call order, so replay sees the same ids
+  if (config.NAIVE_BASELINE === "1") return naiveStep(ctx, stepId, args, fn, options);
   const hash = inputHash(type, args);
 
   // 1. Replay: a finished step returns its saved outcome and runs nothing.
@@ -240,7 +242,38 @@ export async function step<A, T>(
   }
   if (!written) throw new Fenced(`task ${ctx.taskId} step ${stepId}: not mine any more (token ${ctx.token}), nothing saved`);
   ctx.tokensUsed = used + tokens;
+  log.info({ taskId: ctx.taskId, fencingToken: ctx.token, stepId, stepType: type, status: outcome.ok ? "OK" : "ERROR", attempts }, `step ${stepId} saved`);
   return outcome;
+}
+
+/**
+ * PHX-060, the measurement baseline (NAIVE_BASELINE=1): what a system without Phoenix does. The
+ * step runs (with the same retries) but is never looked up or saved, so after a crash the task
+ * starts over and pays again; a side effect goes straight to the provider with a fresh key, so a
+ * repeat is a duplicate. Same workflows, same fakes: the only difference is the durability.
+ */
+async function naiveStep<A, T>(
+  ctx: StepContext,
+  stepId: number,
+  args: A,
+  fn: (args: A, meta: StepMeta) => Promise<StepOutput<T>>,
+  options: StepOptions<T>,
+): Promise<StepResult<T>> {
+  if (ctx.signal.aborted) throw new Fenced(`task ${ctx.taskId} step ${stepId}: lease lost`);
+  try {
+    const cooldown = options.provider ? { provider: options.provider, db: ctx.db } : undefined;
+    const run = await runWithRetries(() => fn(args, { stepId, signal: ctx.signal }), ctx.signal, undefined, cooldown);
+    const value = JSON.parse(canonicalJson(run.result.value)) as T;
+    if (options.outbox) {
+      const row = options.outbox(value);
+      const { email } = await import("./tools/email.js"); // lazy: tools/email.ts imports this file
+      await email.send(row.recipient, row.payload as object, { idempotencyKey: randomUUID() }); // no dedupe
+    }
+    return { ok: true, value };
+  } catch (err) {
+    if (!(err instanceof PermanentError)) throw err;
+    return { ok: false, error: err.message };
+  }
 }
 
 // ---- Built-in steps for the two everyday sources of non-determinism (LLD §4.5) ----

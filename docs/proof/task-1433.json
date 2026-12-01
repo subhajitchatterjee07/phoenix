@@ -1,0 +1,123 @@
+{
+    "task": {
+        "goal": "Summarise each note in one line, then write a short report of the three",
+        "input": {
+            "notes": [
+                "The bus leaves at 7:40.",
+                "Fees are due on the 5th.",
+                "Sports day is on Friday."
+            ]
+        },
+        "status": "DONE",
+        "task_id": 1433,
+        "max_steps": 15,
+        "created_at": "2026-12-01T14:38:48.544212+00:00",
+        "updated_at": "2026-12-01T14:39:08.963688+00:00",
+        "tokens_used": 2214,
+        "token_budget": 20000,
+        "fencing_token": 2,
+        "failure_reason": null,
+        "lease_expires_at": null,
+        "workflow_version": 2
+    },
+    "events": [
+        {
+            "error": null,
+            "status": "OK",
+            "tokens": 1118,
+            "step_id": 1,
+            "task_id": 1433,
+            "attempts": 1,
+            "step_type": "make_plan",
+            "created_at": "2026-12-01T14:38:54.569366+00:00",
+            "input_hash": "9e5f73cdd9360ccf1bef3ec97ccdb9c4b72121d9d2d66c9934ddb797fb415c20",
+            "fencing_token": 1,
+            "result_inline": [
+                {
+                    "as": "note",
+                    "do": [
+                        {
+                            "id": "summarize_note",
+                            "args": {
+                                "text": "{{note}}",
+                                "focus": "one-line summary of the note"
+                            },
+                            "type": "llm_summarize"
+                        }
+                    ],
+                    "forEach": "$input.notes"
+                },
+                {
+                    "id": "report",
+                    "args": {
+                        "from": [
+                            "$summarize_note[*]"
+                        ]
+                    },
+                    "type": "write_report"
+                }
+            ],
+            "result_pointer": null
+        },
+        {
+            "error": null,
+            "status": "OK",
+            "tokens": 216,
+            "step_id": 2,
+            "task_id": 1433,
+            "attempts": 1,
+            "step_type": "llm_summarize",
+            "created_at": "2026-12-01T14:38:56.45199+00:00",
+            "input_hash": "800101e7322936ba3aeb89b0f9cc2bb871964f82de4fe29b4d8a19e83de68ba1",
+            "fencing_token": 1,
+            "result_inline": "The note says the bus departs at 7:40. That is the only information provided.",
+            "result_pointer": null
+        },
+        {
+            "error": null,
+            "status": "OK",
+            "tokens": 181,
+            "step_id": 3,
+            "task_id": 1433,
+            "attempts": 1,
+            "step_type": "llm_summarize",
+            "created_at": "2026-12-01T14:39:02.761522+00:00",
+            "input_hash": "85894165ac1844c57e559c8cd5912b8d77ab7ba539b09d051a4a5f47cd8858d8",
+            "fencing_token": 2,
+            "result_inline": "Fees must be paid by the 5th. This note reminds recipients of that payment deadline.",
+            "result_pointer": null
+        },
+        {
+            "error": null,
+            "status": "OK",
+            "tokens": 197,
+            "step_id": 4,
+            "task_id": 1433,
+            "attempts": 1,
+            "step_type": "llm_summarize",
+            "created_at": "2026-12-01T14:39:06.022744+00:00",
+            "input_hash": "073141da19387e220d3278baeb39aa4f8c1185b16d189cf8245fea882b91d17d",
+            "fencing_token": 2,
+            "result_inline": "The note announces that Sports Day will be held on Friday. It serves as a brief reminder of the event’s scheduled date.",
+            "result_pointer": null
+        },
+        {
+            "error": null,
+            "status": "OK",
+            "tokens": 502,
+            "step_id": 5,
+            "task_id": 1433,
+            "attempts": 1,
+            "step_type": "write_report",
+            "created_at": "2026-12-01T14:39:08.947015+00:00",
+            "input_hash": "82d694091c83464a2f5c47428340e60f7c24e20707de53f7462f2be37c75d688",
+            "fencing_token": 2,
+            "result_inline": "**Note summaries**\n- Note 1: The bus departs at 7:40, and this is the only information given.\n- Note 2: Fees must be paid by the 5th.\n- Note 3: Sports Day will be held on Friday.\n\n**Short report**  \nThe three notes are brief reminders covering separate matters. The first gives a travel time: the bus leaves at 7:40. The second sets a payment deadline: fees are due by the 5th. The third announces an event date: Sports Day is on Friday. Overall, each note communicates one key piece of practical information clearly and concisely.",
+            "result_pointer": null
+        }
+    ],
+    "outbox": [
+    ],
+    "decisions": [
+    ]
+}

@@ -29,6 +29,12 @@ const ConfigSchema = z.object({
   BACKOFF_CAP_MS: positiveInt().default(30_000),
   OUTBOX_MAX_ATTEMPTS: positiveInt().default(8),
   OVERLOAD_MAX_WAIT_MS: positiveInt().default(900_000), // H5: how long one step may wait on 429s
+  // L5 alerts (LLD §12). Task: above OVERLOAD_MAX_WAIT_MS, so waiting out an outage isn't "stuck".
+  STUCK_TASK_MINUTES: positiveInt().default(20),
+  STUCK_OUTBOX_MINUTES: positiveInt().default(10), // 8 dispatcher attempts end in about 4 min
+  // PHX-060: the "before Phoenix" baseline for the recovery metrics (phase 8). "1" = no step log,
+  // no replay, side effects sent directly: a crash restarts the task from scratch. Never in production.
+  NAIVE_BASELINE: z.enum(["0", "1"]).default("0"),
   DEFAULT_MAX_STEPS: positiveInt().default(200),
   INLINE_RESULT_MAX_BYTES: positiveInt().default(65_536),
   LLM_TIMEOUT_MS: positiveInt().default(60_000),
@@ -39,9 +45,14 @@ const ConfigSchema = z.object({
   // Defaults point at the fake email server (PHX-029); the timeout bounds the outbox row lock.
   EMAIL_BASE_URL: z.url().default("http://localhost:9002"),
   EMAIL_TIMEOUT_MS: positiveInt().default(10_000),
+  // PHX-076 fetch_page: only these host:port pairs may be fetched (SSRF guard, D-52). Default:
+  // the fake web server (local and in compose). The open web means listing hosts explicitly.
+  WEB_ALLOWED_HOSTS: z.string().default("localhost:9003,fake-web:9003"),
+  WEB_TIMEOUT_MS: positiveInt().default(10_000),
+  WEB_SEARCH_URL: z.url().default("http://localhost:9003/search"), // PHX-077: the fake's search
   MCP_TOOLS_URL: z.url().default("http://phoenix-tools:8100/mcp"),
   MCP_ALLOWLIST: allowlist.default({
-    "phoenix-tools": ["calculate", "analyze_table", "describe_stats", "query_analytics"],
+    "phoenix-tools": ["calculate"], // PHX-056 (analyze_table, describe_stats) dropped 2026-12-01
   }),
   // Chaos tests only. A closed list, so a typo fails at boot instead of never firing.
   // Empty means unset (compose passes `${CRASH_AT:-}`).

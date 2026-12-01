@@ -91,3 +91,10 @@ it("3 workers drain 10 tasks: every task DONE, every step paid once", async () =
   expect(Object.keys(calls)).toHaveLength(ids.length * 4);
   expect(new Set(Object.values(calls))).toEqual(new Set([1]));
 });
+
+it("the worker passes its own versions: a task of a version it has no code for is never claimed", async () => {
+  const id = await seedTask(db, "goal", sources);
+  await db.query("UPDATE tasks SET workflow_version = 99 WHERE task_id = $1", [id]);
+  expect(await workOnce(db)).toBeNull();
+  expect(await statusOf(id)).toMatchObject({ status: "PENDING", fencing_token: 0 });
+});

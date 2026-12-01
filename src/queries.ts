@@ -86,6 +86,7 @@ export async function saveEvent(e: NewEvent, db: pg.Pool = pool): Promise<boolea
 
 export type ClaimedTask = {
   taskId: number; token: number; goal: string; input: unknown; maxSteps: number; tokenBudget: number | null; tokensUsed: number;
+  workflowVersion: number;
 };
 
 /**
@@ -94,7 +95,8 @@ export type ClaimedTask = {
  * concurrent claimer pass over the row being claimed and take the next one. Each claim bumps
  * the fencing token, so the previous owner's writes can be rejected (PHX-038).
  */
-export async function claim(me: string, db: Pick<pg.Pool, "query"> = pool): Promise<ClaimedTask | null> {
+/** `versions`: the workflow versions this worker has code for (LLD §12; tests default to [1]). */
+export async function claim(me: string, db: Pick<pg.Pool, "query"> = pool, versions: readonly number[] = [1]): Promise<ClaimedTask | null> {
   const { rows } = await db.query<ClaimedTask>(
     `UPDATE tasks
      SET owner = $1, status = 'RUNNING', fencing_token = fencing_token + 1,
@@ -103,13 +105,14 @@ export async function claim(me: string, db: Pick<pg.Pool, "query"> = pool): Prom
        SELECT task_id FROM tasks
        WHERE status IN ('PENDING', 'RUNNING') -- an allowlist (design rule 8)
          AND (lease_expires_at IS NULL OR lease_expires_at < now()) -- NULL < now() is not true
+         AND workflow_version = ANY($3) -- a rolling deploy never hands a task to a pod without its code
        ORDER BY created_at
        LIMIT 1
        FOR UPDATE SKIP LOCKED
      )
      RETURNING task_id AS "taskId", fencing_token AS token, goal, input, max_steps AS "maxSteps",
-               token_budget AS "tokenBudget", tokens_used AS "tokensUsed"`,
-    [me, config.LEASE_SECONDS],
+               token_budget AS "tokenBudget", tokens_used AS "tokensUsed", workflow_version AS "workflowVersion"`,
+    [me, config.LEASE_SECONDS, versions],
   );
   return rows[0] ?? null;
 }
@@ -142,14 +145,15 @@ export async function extendCooldown(provider: string, ms: number, db: Pick<pg.P
   );
 }
 
-export type NewTask = { goal: string; input: unknown; maxSteps?: number | undefined; tokenBudget?: number | undefined };
+export type NewTask = { goal: string; input: unknown; maxSteps?: number | undefined; tokenBudget?: number | undefined; workflowVersion: number };
 export type TaskView = { taskId: number; goal: string; status: string; failureReason: string | null; tokensUsed: number };
 
 /** LLD §8 POST /tasks: a new PENDING task; any worker's next poll claims it. */
 export async function createTask(t: NewTask, db: Pick<pg.Pool, "query"> = pool): Promise<number> {
   const { rows } = await db.query<{ taskId: number }>(
-    `INSERT INTO tasks (goal, input, max_steps, token_budget) VALUES ($1, $2, $3, $4) RETURNING task_id AS "taskId"`,
-    [t.goal, JSON.stringify(t.input), t.maxSteps ?? config.DEFAULT_MAX_STEPS, t.tokenBudget ?? null],
+    `INSERT INTO tasks (goal, input, max_steps, token_budget, workflow_version) VALUES ($1, $2, $3, $4, $5)
+     RETURNING task_id AS "taskId"`,
+    [t.goal, JSON.stringify(t.input), t.maxSteps ?? config.DEFAULT_MAX_STEPS, t.tokenBudget ?? null, t.workflowVersion],
   );
   return rows[0]!.taskId;
 }
@@ -230,4 +234,29 @@ export async function decide(taskId: number, stepId: number, d: Decision, db: pg
     ]);
     return rows[0].status;
   }, db);
+}
+
+/**
+ * L5 (LLD §12): RUNNING tasks with no progress for `minutes`. Progress = tasks.updated_at: every
+ * guarded save sets it (saveEvent), and so does the claim; a renew deliberately does not.
+ */
+export async function stuckTasks(minutes: number, db: Pick<pg.Pool, "query"> = pool) {
+  const { rows } = await db.query(
+    `SELECT task_id AS "taskId", owner, fencing_token AS "fencingToken",
+            floor(extract(epoch FROM now() - updated_at) / 60)::int AS "minutesSinceProgress"
+     FROM tasks WHERE status = 'RUNNING' AND updated_at < now() - $1 * interval '1 minute' ORDER BY task_id`,
+    [minutes],
+  );
+  return rows;
+}
+
+/** L5 (LLD §12): side effects still PENDING `minutes` after they were queued. */
+export async function stuckDeliveries(minutes: number, db: Pick<pg.Pool, "query"> = pool) {
+  const { rows } = await db.query(
+    `SELECT task_id AS "taskId", step_id AS "stepId", kind, recipient, attempts, last_error AS "lastError",
+            floor(extract(epoch FROM now() - created_at) / 60)::int AS "minutesPending"
+     FROM outbox WHERE status = 'PENDING' AND created_at < now() - $1 * interval '1 minute' ORDER BY task_id, step_id`,
+    [minutes],
+  );
+  return rows;
 }

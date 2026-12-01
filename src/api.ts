@@ -2,15 +2,16 @@ import { pathToFileURL } from "node:url";
 import Fastify, { type FastifyReply } from "fastify";
 import type pg from "pg";
 import { z } from "zod";
-import "./config.js"; // validates the environment before anything starts
+import { config } from "./config.js"; // validates the environment before anything starts
 import { pool } from "./db.js";
-import { createTask, decide, getTask, listOutbox, listSteps } from "./queries.js";
-import { Input } from "./workflows.js";
+import { log } from "./log.js";
+import { createTask, decide, getTask, listOutbox, listSteps, stuckDeliveries, stuckTasks } from "./queries.js";
+import { CURRENT_WORKFLOW_VERSION } from "./workflows.js";
 
 // LLD §8. The API writes only `tasks` (and later `decisions`), never `events` or `outbox`.
 const NewTaskBody = z.object({
   goal: z.string().min(1),
-  input: Input, // the workflow's own schema: a bad input is a 400 now, not a FAILED task later
+  input: z.record(z.string(), z.unknown()), // v2: the planner reads it; validatePlan checks the plan against it (D-49)
   maxSteps: z.number().int().positive().optional(),
   tokenBudget: z.number().int().positive().optional(),
 });
@@ -31,7 +32,7 @@ export function buildApi(db: pg.Pool = pool) {
   app.post("/tasks", async (req, reply) => {
     const body = parse(NewTaskBody, req.body, reply);
     if (!body) return reply;
-    return reply.code(201).send({ taskId: await createTask(body, db) });
+    return reply.code(201).send({ taskId: await createTask({ ...body, workflowVersion: CURRENT_WORKFLOW_VERSION }, db) });
   });
 
   app.get<{ Params: { id: string } }>("/tasks/:id", async (req, reply) => {
@@ -64,11 +65,17 @@ export function buildApi(db: pg.Pool = pool) {
     });
   }
 
+  // L5 alerts (LLD §12): a monitor polls this; two empty lists = healthy.
+  app.get("/alerts", async () => ({
+    stuckTasks: await stuckTasks(config.STUCK_TASK_MINUTES, db),
+    stuckDeliveries: await stuckDeliveries(config.STUCK_OUTBOX_MINUTES, db),
+  }));
+
   return app;
 }
 
 // Entry: node dist/src/api.js
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   await buildApi().listen({ host: "0.0.0.0", port: 8000 });
-  console.log("api listening on 8000");
+  log.info("api listening on 8000");
 }

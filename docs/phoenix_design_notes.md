@@ -346,3 +346,168 @@ them as not done (extra rule, extra write per step). Visibility comes from logs/
   no event (`max(step_id) + 1`), and the guarded UPDATE checks that in the same statement:
   a wrong step is a 409. No new column. Reject also writes `failure_reason`, so
   `GET /tasks/:id` says who rejected it and why.
+- L5 spike (PHX-048, 29 Nov 2026): code changes with tasks in flight, and observability.
+  The problem: replay assigns step ids in call order, so a deploy that adds a step 4 makes
+  every task saved past step 3 hit `NonDeterminism` and retry forever. Tasks waiting days
+  for approval can't be drained first. Decided:
+  1. **Pin `workflow_version` per task** (migration 003, set at creation), with every live
+     version's workflow kept side by side in code. Any change that moves steps or changes
+     their args is a new version; a version is deleted only when no unfinished task uses it.
+     Rejected: Temporal-style patch markers (branches pile up in the code), and draining
+     (impossible with day-long approvals).
+  2. **Workers claim only versions they have** (`workflow_version = ANY($mine)` in the claim),
+     so a rolling deploy never hands a v2 task to an old pod. Rejected: stop-the-world deploys.
+  3. **Observability:** pino JSON logs with taskId, stepId, fencingToken and workerId on every
+     line (a takeover = same taskId, higher token), plus two alert queries (RUNNING with no new
+     event for N min; PENDING outbox older than N min). OpenTelemetry deferred.
+  Consequence (stated, not asked): `NonDeterminism` now means an existing version was edited,
+  a bug. It stays on D-34's retry path, so a rollback heals the task. New tickets: PHX-069
+  (version pinning), PHX-070 (JSON logs), PHX-071 (stuck queries), PHX-072 (Chaos L5).
+- Version pinning built (PHX-069, 29 Nov 2026), as decided in L5 (D-42). Migration 003 adds
+  `tasks.workflow_version` (default 1). `WORKFLOWS = { 1: runTask }` and
+  `CURRENT_WORKFLOW_VERSION = 1` live in `workflows.ts`. The API passes the current version
+  into `createTask`, and the worker passes `Object.keys(WORKFLOWS)` into `claim()`.
+  `queries.ts` takes both as arguments rather than importing `workflows.ts`, which would
+  make an import cycle (workflows → step → queries). The claim's `versions` argument
+  defaults to `[1]` for tests only.
+- JSON logs built (PHX-070, 29 Nov 2026), as decided in L5 (D-42). `src/log.ts` has pino
+  10.4.0, pinned as a direct dependency (the version Fastify already ships). Every line
+  carries `workerId`. Worker lines add `taskId` and `fencingToken`, the dispatcher's add
+  `taskId`, `stepId` and `idemKey`, and `step()` logs one `step N saved` line with all four.
+  Written synchronously: pino's default SonicBoom buffer is async, so a `kill -9` would lose
+  exactly the lines just before the crash. Two exceptions: the failpoint line stays on
+  `console.error` (synchronous to a pipe, printed right before SIGKILL), and `migrate`
+  (one-shot) prints plain text. Message wording is unchanged, so the chaos greps still match.
+- Stuck alerts (PHX-071, 29 Nov 2026). The L5 decision named two queries but not where they
+  run or what N is. Decided: `GET /alerts` on the API, for a monitor to poll (pull-based, no
+  new process; the dispatcher must never read `tasks`). Thresholds `STUCK_TASK_MINUTES` = 20
+  (above H5's 15 min overload wait, so a step waiting out a provider outage isn't a false
+  alarm) and `STUCK_OUTBOX_MINUTES` = 10 (8 attempts with a 30 s backoff cap end in about
+  4 min). "Progress" is `tasks.updated_at`, which every guarded save and the claim set and a
+  renew doesn't; a test pins that, since the query depends on it.
+- Chaos L5 (PHX-072, 29 Nov 2026). No real v2 exists until the planner, so the rolling deploy
+  is staged in-process (your call): two simulated pods with different `WORKFLOWS` maps, a
+  real database and the fake LLM, and a test-only v2 that adds a `now` step at the start, so
+  every step id moves. The only product change is a seam: `workOnce(db, run, versions)`
+  (default: its own `WORKFLOWS` keys). A control replays the v1 task with v2's code and gets
+  `NonDeterminism`: the board's L5 question, shown rather than described.
+- Step registry (PHX-049, 29 Nov 2026). LLD §6.1 and PLAN_FORMAT.md disagreed: the LLD's args
+  pointed at earlier steps by number (`textRef: number`, `fromSteps`), while PLAN_FORMAT
+  resolves `$page` / `$fees[*]` into values first and validates "after resolution". Decided:
+  resolved values, so each schema checks exactly what the step receives (and what
+  `input_hash` fingerprints), and no step needs database access to read other steps. Scope:
+  only the 4 types that can run today (llm_summarize, write_report, request_approval,
+  send_email); the others join with their phase, so the planner can never propose a step
+  with no implementation. v1's own step args stay as they are (pinned).
+- Planner step (PHX-050, 29 Nov 2026). Two gaps. (1) The fake LLM answered everything with
+  `fake answer <hash>`, which isn't a plan. Decided: the fake recognises `make_plan` by a
+  fixed marker at the start of the system prompt and answers with a plan (default: forEach
+  `$input.sources` → `llm_summarize`; then `write_report`). `POST /plan` replaces it, for
+  Chaos 7; `/reset` restores it. There's no plan bypass in the product. The marker string
+  is written in both places (product code must not import test code), and a test keeps
+  them equal. (2) A planner reply that isn't valid JSON is a `TransientError`: model output
+  varies, so asking again usually fixes it, up to the 5 attempts, then ERROR → the task
+  FAILS with the reason. Workflow v2 isn't registered in `WORKFLOWS` until the interpreter
+  exists (PHX-052/053). 050a = the fake's planner mode, 050b = `makePlan`.
+- Plan validation (PHX-051, 30 Nov 2026). PLAN_FORMAT says args are validated "after
+  resolution", but values that hold references are only known at run time, and the most
+  common planner slip (a wrong arg name) is visible right away. Decided: `validatePlan`
+  checks up front, before any step is paid for: structure, known step types, unique ids,
+  every required arg present and no unknown ones, literal values (no `$` / `{{ }}`) against
+  the schema, `forEach` over a real list in the task input, and the expanded step count +
+  `make_plan` against `max_steps`. Values that hold references are checked when the
+  interpreter resolves them (PHX-052). All problems go into one `TaskFailed` reason, each
+  naming its path (`plan[0].do[0].args: missing "text"`). It's a hand-written walk, not a
+  zod union, because union errors don't say which item failed. 051a = all of that,
+  051b = references point at something defined earlier.
+- Plan interpreter (PHX-052, 30 Nov 2026). PLAN_FORMAT gives the runner's shape, but not
+  what happens when one step fails for good. Decided: the v1 rule (D-23), made general.
+  A failed `llm_summarize` becomes the text "not available (<reason>)" and the plan goes on.
+  A failed `write_report`, `request_approval` or `send_email` fails the task, and so does a
+  `write_report` whose inputs all failed (there's nothing to deliver). `resolve()` is pure,
+  so a replay rebuilds identical args. Resolved args are checked against the registry; an
+  invalid one is a `TaskFailed` naming the step. 052a = `resolve()`, 052b = the step runners
+  and the loop over a plan's steps; `forEach` and `$id[*]` are PHX-053.
+- Loops and workflow v2 live (PHX-053, 1 Dec 2026). `resolve()` now handles `$id[*]` (every
+  iteration's result, in order) and `{{name.field}}` (the current loop element; a whole-string
+  `{{name}}` keeps its type, inside text it's interpolated). The interpreter runs a loop body
+  once per element in input order, so replays get the same step ids. `runTaskV2` = `makePlan`
+  → `validatePlan` → `runSteps`, registered as `WORKFLOWS[2]` and made current. D-49 (your
+  call): under v2, `POST /tasks` accepts any JSON object as `input`. The planner reads it, and
+  `validatePlan` rejects a plan that doesn't fit it, so "no sources" is now a FAILED task with
+  a reason, not a 400. v1 tasks keep v1's schema (pinned). Chaos 6 and the README quick start
+  create v2 tasks, so they tell the fake planner to plan the approval + email. Also: the
+  100-line PR limit was dropped (ruleset check removed, CI job deleted).
+- Naive baseline (PHX-060, 1 Dec 2026), for phase 8's metrics. Decided (your call): a worker
+  flag, `NAIVE_BASELINE=1` (default `0`, compose passes it through), rather than a separate
+  runner that would re-implement the workflows and drift. With it on, `step()` runs `fn` with
+  the same retries but never looks up or saves anything, so a crash means the task starts
+  over and pays again. A side effect goes straight to the provider with a fresh random key,
+  so a repeat is a duplicate. Workflows, planner, leases and fakes are identical: the only
+  difference is the durability, which is exactly what the comparison measures.
+- Recovery metrics (PHX-061, 1 Dec 2026). Scenario (your call): the outreach agent, 20
+  companies each summarised and emailed, then a report (42 steps), with a `kill -9` at 25 /
+  50 / 75 % of the run under Phoenix and under `NAIVE_BASELINE=1`. A final-email-only plan
+  would almost never show a duplicate. `npm run metrics` (tsx, by hand before a release,
+  not CI) writes `docs/metrics/recovery.json` + `.md`, and fails if Phoenix ever breaks a
+  guarantee (> 1 extra call per crash, or any duplicate). Timing was noise-bound at first
+  (negative "time lost", cold starts), so each mode gets a discarded warm-up run, each
+  point is the median of 3, and a time inside the no-crash runs' own spread shows as
+  "≈ 0". The fake LLM gained `GET /tokens` for exact token counts.
+- fetch_page (PHX-076, 1 Dec 2026). The first step that reaches the web, with a URL chosen by
+  an LLM-written plan, which makes it an SSRF risk (the metadata service, Postgres, internal
+  APIs). Decided (your call): an allowlist, `WEB_ALLOWED_HOSTS` (host:port pairs; the default
+  is just the fake web server), http(s) only, and redirects never followed, so an allowed host
+  can't bounce a fetch elsewhere. "Any public host, block private IPs" is a known gap for later
+  (DNS rebinding and redirects make it subtle). The fake web server (port 9003) generates a
+  stable page from any path, lets you set pages, and has 404 / redirect / fault knobs. Page
+  text is tags stripped and capped at 20,000 characters (under the 64 KB limit). A failed
+  fetch degrades like a summary (D-48 extended): one dead link shouldn't fail the task.
+- web_search (PHX-077, 1 Dec 2026). `web_search { query }` → `{ query, results (≤ 5), topUrl }`,
+  matching PLAN_FORMAT's `$search.topUrl`. The engine is operator config (`WEB_SEARCH_URL`,
+  default: the fake web server's `/search`), not chosen by the plan, so it needs no allowlist;
+  the URLs it returns still go through `fetch_page`'s allowlist. The fake's results link to its
+  own pages, built from the request's Host, so a worker that searched via `fake-web:9003` can
+  fetch them. No results is permanent, and it degrades like a fetch. Replay returns the
+  **saved** results even after the engine's answer changes, with 0 new searches or fetches
+  (tested). PLAN_FORMAT's example plan now runs end to end as written; its old arg names
+  (`textRef`) were fixed to the registry's (`text`).
+- phoenix-tools, calculate (PHX-055, 1 Dec 2026). The Python MCP server, `tools-server/`
+  (official SDK `mcp==1.27.0`, FastMCP, Streamable HTTP on 8100, `stateless_http` per LLD §6.3
+  rule 4, internal to compose). `calculate` uses a ~20-line stdlib `ast` walker, not
+  `simpleeval`/`sympy`: no dependency for something this small, and the allowlist of node
+  types is visible in one place. Limits found by testing: an exponent cap (`9**9**9` hangs the
+  process, and with it every task waiting on the server) and a 200-character cap; `True + 1`
+  is refused (bools are ints in Python). `requirements.txt` instead of the LLD's
+  `pyproject.toml`: the image's pip (25.0) can't install a dependency group, and a single pin
+  is all we need. CI gets a pytest job; `chaos:p0` makes a real MCP call (2*(3+4) = 14).
+- MCP client (PHX-057, 1 Dec 2026). `src/tools/mcp.ts`, `@modelcontextprotocol/sdk` 1.32.2.
+  `callTool(server, tool, args, signal)`: the allowlist is checked before any connection; one
+  connection per call (the servers are stateless and a call runs once per step). Errors per LLD
+  §4.3. I first mapped JSON-RPC InvalidParams / MethodNotFound to permanent, but a breakage
+  showed no test could reach it: both the TS SDK and Python FastMCP return bad arguments and
+  unknown tools as tool *error results* (checked live against phoenix-tools), so the branch was
+  deleted. A server that did send such a protocol error would be retried, then saved as ERROR.
+  No `MCP_TIMEOUT_MS`: the SDK's 60 s default bounds a call, and nobody needs to tune it yet.
+- Tool steps (PHX-058, 1 Dec 2026). PHX-056 (analyze_table, describe_stats) dropped (your
+  call): `calculate` alone proves tools as durable steps, and pandas would add ~100 MB. So
+  `analyze_data` is gone too, and the default `MCP_ALLOWLIST` is just `phoenix-tools: [calculate]`.
+  New registry types: `calculate { expression }` (→ phoenix-tools) and `mcp_tool { server, tool,
+  input }` (any allowlisted read-only tool). Both are saved steps and, like fetches, degrade on
+  a permanent failure (D-48). Found while building it: `write_report.from` only took strings,
+  so a calculated number (or an mcp_tool object) couldn't reach a report. It now takes any
+  values and JSON-encodes non-strings in the prompt; the "every input failed" check had to
+  learn that inputs may not be strings (a test caught the crash).
+- Chaos 7b (PHX-059, 1 Dec 2026). The phase 7b gate: (A) kill -9 phoenix-tools mid-call; the
+  connection error is transient, so the step retries and succeeds once the server is back;
+  (B) kill the worker with both calculations saved; the replay makes 0 MCP calls. The server
+  stays stateless: it logs one line per call, and `docker compose logs` keeps them across a
+  kill, so the script counts calls there. `TOOLS_DELAY_MS` (chaos only, like the fake LLM's
+  latency) makes the kill land mid-call. Runs in CI (~1.5 min).
+- Real-model proof (REL-04, 1 Dec 2026). Two runs on DeepSeek via OpenRouter, recorded in
+  `docs/proof/` (unedited Postgres rows): plan + calculate + approval + email; and a kill -9
+  mid-task with each step running exactly once. $0.0019 for both. Two findings, logged as gaps
+  (D-55), not fixed for v1.0: (1) the model copied computed values into a plan literal instead
+  of referencing the `calculate` steps, which validation can't detect; (2) it wrapped `$id[*]` in
+  an extra list, which only works because `write_report.from` accepts any values since PHX-058.
+  Releases now get an annotated tag and a GitHub Release page (CONTRIBUTING).

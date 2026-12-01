@@ -1,5 +1,6 @@
 import type pg from "pg";
 import { config } from "./config.js";
+import { log } from "./log.js";
 import { pool } from "./db.js";
 import { renew } from "./queries.js";
 import { Fenced } from "./step.js";
@@ -23,7 +24,7 @@ export function startHeartbeat(taskId: number, token: number, controller: AbortC
       lastRenewed = Date.now();
     } catch (err) {
       if (Date.now() - lastRenewed >= leaseMs) return controller.abort(new Fenced(`task ${taskId}: no renew for ${leaseMs} ms, last error: ${String(err)}`));
-      console.error(`task ${taskId}: renew failed, retrying in ${everyMs} ms: ${String(err)}`);
+      log.warn({ taskId, fencingToken: token }, `task ${taskId}: renew failed, retrying in ${everyMs} ms: ${String(err)}`);
     }
     if (!stopped) timer = setTimeout(beat, everyMs);
   };

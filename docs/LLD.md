@@ -40,7 +40,8 @@ phoenix/
   migrations/         # 001_init.sql = DDL (§2); later changes are new numbered files
   tools-server/       # Python, separate image
     server.py         # MCP server: calculate, analyze_table, describe_stats ... (§6.3)
-    pyproject.toml
+    requirements.txt  # one pin (mcp); pytest in CI
+    test_server.py    # pytest
   testing/
     fake-llm.ts       # injectable 429 / timeout / latency
     fake-email.ts     # honours Idempotency-Key, counts deliveries
@@ -420,7 +421,7 @@ export const REGISTRY = {
   fetch_page:       { args: z.object({ url: z.string().url() }),                   sideEffect: null },
   llm_summarize:    { args: z.object({ textRef: z.number(), focus: z.string() }),  sideEffect: null },
   calculate:        { args: z.object({ expression: z.string() }),                  sideEffect: null },
-  analyze_data:     { args: z.object({ dataRef: z.number(), question: z.string() }), sideEffect: null },
+  // analyze_data: dropped with PHX-056 (1 Dec 2026)
   mcp_tool:         { args: z.object({ server: z.string(), tool: z.string(), input: z.record(z.unknown()) }),
                       sideEffect: null },          // read-only tools only (allowlist, §6.3)
   write_report:     { args: z.object({ fromSteps: z.array(z.number()) }),          sideEffect: null },
@@ -434,6 +435,13 @@ const PlanItem = z.object({ type: z.enum(Object.keys(REGISTRY) as [string, ...st
                             args: z.unknown() });
 const Plan = z.array(PlanItem).max(200);
 ```
+**As built (PHX-049, D-45), this table is superseded on two points.** (1) Args are checked
+**after** references resolve (PLAN_FORMAT.md), so schemas describe the values a step receives:
+`llm_summarize { text, focus }`, `write_report { from: string[] }`, `request_approval { report }`,
+`send_email { to, brief, guarantee }`, not step-number refs like `textRef: number` / `fromSteps`.
+(2) `src/registry.ts` holds only types that can run today; `web_search`, `fetch_page`,
+`calculate`, `analyze_data` and `mcp_tool` join with the phase that implements them (7, 7b).
+The v1 workflow keeps its own step args (it is pinned, §12); the registry is for the planner's v2.
 
 ### 6.2 Workflow (plan templates, loops and references: see `PLAN_FORMAT.md`)
 ```ts
@@ -454,10 +462,10 @@ exposed over Streamable HTTP inside the compose network.
 
 | Tool | Does | Notes |
 |---|---|---|
-| `calculate` | Evaluate a maths expression safely | No `eval`; use a safe evaluator (e.g. `simpleeval` or `sympy` parsing) |
-| `analyze_table` | pandas over a dataset fetched by an earlier step | Input is a reference/URL, not huge inline data |
-| `describe_stats` | mean, median, percentiles, correlations | |
-| `query_analytics` | Read-only SQL on an analytics DB | Read-only DB user; statement timeout |
+| `calculate` | Evaluate a maths expression safely | No `eval`. As built (PHX-055): a stdlib `ast` walker allowing only numbers, `+ - * / // % **` and brackets; ≤ 200 chars; exponent ≤ 100 (`9**9**9` would hang the server) |
+| ~~`analyze_table`~~ (dropped with PHX-056) | pandas over a dataset fetched by an earlier step | Input is a reference/URL, not huge inline data |
+| ~~`describe_stats`~~ (dropped with PHX-056) | mean, median, percentiles, correlations | |
+| ~~`query_analytics`~~ (dropped with PHX-056) | Read-only SQL on an analytics DB | Read-only DB user; statement timeout |
 
 Rules
 1. **Called only inside `step()`.** Its results are saved like an LLM result; replay never
@@ -466,6 +474,11 @@ Rules
    Slack, write a row) is a side effect: it gets its own registry type that writes an outbox row,
    and the dispatcher performs it.
 3. **Allowlist** in `tools/mcp.ts`: `{ server → [tools] }`. Anything else → PermanentError.
+   As built (PHX-057): `MCP_ALLOWLIST` (JSON) plus a server → URL map (`phoenix-tools` →
+   `MCP_TOOLS_URL`); checked before connecting. One connection per call (servers are stateless).
+   A tool error result is permanent; both SDKs also report bad arguments and unknown tools that
+   way. FastMCP's `{ result: x }` wrapper for non-object returns is unwrapped. Timeout: the SDK's
+   default (60 s).
 4. **Stateless.** The tools server keeps no state between calls (inputs carry everything),
    so restarting it is always safe.
 5. This is a direct worker → server call, an allowed exception to "components never call each
@@ -533,6 +546,7 @@ Every value is an environment variable of the same name, validated at boot by `s
 | `BACKOFF_BASE_MS` / `BACKOFF_CAP_MS` | 1000 / 30000 |
 | `OUTBOX_MAX_ATTEMPTS` | 8 |
 | `OVERLOAD_MAX_WAIT_MS` | 900000 (15 min): how long one step may wait on 429s before giving up (H5) |
+| `STUCK_TASK_MINUTES` / `STUCK_OUTBOX_MINUTES` | 20 / 10: thresholds for `GET /alerts` (§12) |
 | `DEFAULT_MAX_STEPS` | 200 |
 | `INLINE_RESULT_MAX_BYTES` | 65536 |
 | `LLM_TIMEOUT_MS` | 60000 |
@@ -540,6 +554,8 @@ Every value is an environment variable of the same name, validated at boot by `s
 | `LLM_BASE_URL` / `LLM_API_KEY` / `LLM_MODEL` | the fake: `http://localhost:9001/v1` / `fake` / `fake` (compose: `http://fake-llm:9001/v1`). Real: `https://openrouter.ai/api/v1` / your key / e.g. `deepseek/deepseek-chat` |
 | `MCP_TOOLS_URL` | `http://phoenix-tools:8100/mcp` |
 | `MCP_ALLOWLIST` | `{ "phoenix-tools": ["calculate","analyze_table","describe_stats","query_analytics"] }` |
+| `WEB_SEARCH_URL` | `http://localhost:9003/search` (compose: `http://fake-web:9003/search`): the search engine `web_search` calls (operator config, not plan-chosen) |
+| `WEB_ALLOWED_HOSTS` / `WEB_TIMEOUT_MS` | `localhost:9003,fake-web:9003` / 10000: the only host:port pairs `fetch_page` may fetch (SSRF guard, D-52); redirects are never followed |
 | `CRASH_AT` | unset. Chaos tests only: one of `between_event_and_outbox`, `after_outbox_commit`, `after_send_before_sent` (an unknown name fails at boot) |
 
 ---
@@ -548,12 +564,15 @@ Every value is an environment variable of the same name, validated at boot by `s
 
 | Tool | Purpose |
 |---|---|
-| `fake-llm` | OpenRouter drop-in at `http://localhost:${FAKE_LLM_PORT:-9001}/v1`; deterministic answers; counts calls per (task, step) from the `X-Phoenix-Task` / `X-Phoenix-Step` headers; `GET /stats`, `POST /reset`. Fault knobs (rates 0..1 rolled per call; every call counted on arrival, failed ones too): `FAKE_LLM_LATENCY_MS`, `FAKE_LLM_429_RATE` + `FAKE_LLM_RETRY_AFTER_S`, `FAKE_LLM_5XX_RATE`, `FAKE_LLM_HANG_RATE` (never answers, so the caller times out); changeable at runtime via `GET`/`POST /faults` |
+| `fake-llm` | OpenRouter drop-in at `http://localhost:${FAKE_LLM_PORT:-9001}/v1`; deterministic answers; counts calls per (task, step) from the `X-Phoenix-Task` / `X-Phoenix-Step` headers; `GET /stats`, `POST /reset`. Fault knobs (rates 0..1 rolled per call; every call counted on arrival, failed ones too): `FAKE_LLM_LATENCY_MS`, `FAKE_LLM_429_RATE` + `FAKE_LLM_RETRY_AFTER_S`, `FAKE_LLM_5XX_RATE`, `FAKE_LLM_HANG_RATE` (never answers, so the caller times out); changeable at runtime via `GET`/`POST /faults`. **Planner mode** (PHX-050a): a request whose system prompt starts with `PHOENIX PLANNER v1` gets a plan (JSON) instead: by default `DEFAULT_PLAN` (forEach `$input.sources` → `llm_summarize`; then `write_report`); `POST /plan` replaces it (Chaos 7), `POST /reset` restores it |
 | `fake-email` | `POST /emails` at `http://localhost:${FAKE_EMAIL_PORT:-9002}`, body `{ to, ... }`, header `Idempotency-Key` (required, else 400). First send with a key delivers and returns `{ id }`; same key + same body returns the original `{ id }` and delivers nothing; same key + different body → 409. `GET /stats` → `{ key: { requests, deliveries } }`, `POST /reset`. No fault knobs yet |
 | `failpoint(name)` (`src/failpoint.ts`) | If `CRASH_AT` equals `name`, the process SIGKILLs itself there (a real `kill -9`: no finally, no exit handlers). Points: `between_event_and_outbox`, `after_outbox_commit` (PHX-031), `after_send_before_sent` (PHX-032). The chaos script makes it fire once: start with `CRASH_AT`, wait for exit 137, restart without it |
+| `fake-web` | PHX-076: `http://localhost:${FAKE_WEB_PORT:-9003}`. Any path is a page generated from the path (stable); `POST /pages` sets a path's HTML; `/missing/*` 404; `/redirect/*` 302 off-site; `GET /stats` hits per path; `POST /faults` `{ rate5xx, rateHang }`; `POST /reset` |
 | `chaos/kill.sh` | `kill -9` a random worker at a random time |
 | `chaos/kill-loop.sh` | `npm run chaos:kill -- KILLS SOURCES`: one long task, kill + restart the worker KILLS times, wait for DONE, print LLM calls per step. Until leases (phase 5) it simulates lease expiry by setting the task back to PENDING |
 | `chaos/freeze.sh` | `npm run chaos:freeze -- SECONDS [CONTAINER]`: freeze a worker (default: a random one) for N s, then thaw it. Uses `docker pause` (cgroup freezer): with `init: true`, `SIGSTOP` stops only docker-init while node keeps running (D-35) |
+| `chaos/p7-planner.sh` | Chaos 7 (PHX-054): a v2 task planned as make_plan + 30 summaries + report; `kill -9` its worker with ~25 steps saved; switch the fake planner to a different plan; resume. Pass: DONE, step 1 still the first plan, the same 32 steps, the planner asked once, ≤ 1 extra LLM call |
+| `tests/versioning.test.ts` | Chaos L5 in-process (D-44): an old pod (v1) and a new pod (v1 + a test-only v2 that adds a first step). A v1 task parks; v2 ships; the old pod never claims the v2 task; after approval the new pod resumes the v1 task on v1 (nothing re-paid) and runs the v2 task on v2. Control: the v1 task replayed with v2 code throws `NonDeterminism` |
 | `tests/block-loop.test.ts` | Reproduces §4.4 in-process: a step busy-waits synchronously while another process takes the task over; the blocked step's save is rejected (`Fenced`) (D-35) |
 | Assertions | Chaos 2: task DONE with every step saved; every step called ≥ 1; extra LLM calls ≤ kills (only the step in flight at a crash may repeat). Chaos 3 (`chaos/p3-ratelimit.sh`, 30% 429s; since PHX-067 a 429 doesn't use an attempt): every task DONE, no ERROR rows; per step, LLM calls ≥ saved attempts, and some step made more calls than attempts (429s retried without counting). Chaos 4 (`chaos/p4-outbox.sh`): crash at each failpoint (worker: `between_event_and_outbox` leaves no rows, `after_outbox_commit` leaves event + 1 outbox row; dispatcher: `after_send_before_sent`); then all tasks DONE, one outbox row per task, all SENT, provider keys = outbox keys, each delivered once, ≥ 1 resent and deduped. Chaos 5 (`chaos/p5-leases.sh`, real leases): `kill -9` the owner mid-task, and separately freeze it 60 s; each time another worker takes over within 38 s (lease 30 + poll 5 + jitter 1 + 2 s slack, D-36), the task ends DONE with every step saved and ≤ 1 extra LLM call; the woken frozen worker is fenced, and no event carries its old token after the new owner's first event. Chaos 6 (`chaos/p6-approval.sh`, all through the API): a task with `approval: true` and an email parks; `docker compose down` + `up` (everything, Postgres too); a poll cycle later it is still WAITING_APPROVAL with the same fencing token (nobody claimed it); approve the step it waits at; DONE, 0 LLM calls for the steps before the approval since the restart, the decision saved as a step, 1 email delivered |
 
@@ -562,6 +581,41 @@ Every value is an environment variable of the same name, validated at boot by `s
 ## 11. Open (to design later)
 - ~~H5~~: decided 22 Nov 2026, a shared cool-down (§4.3). A token bucket (a hard requests-per-minute
   cap) is the next step if real provider limits need it; a global daily cost cap likewise.
-- L5: `workflow_version` pinned on `tasks` at creation; workers run the matching code version.
-- L5: structured logs with `taskId`, `stepId`, `fencingToken`; traces across takeovers;
-  alerts for RUNNING tasks without progress and PENDING outbox rows older than N minutes.
+- ~~L5~~: decided 29 Nov 2026 (PHX-048), see §12.
+
+## 12. Code changes with tasks in flight, and observability (L5, decided 29 Nov 2026)
+
+**The problem.** Replay assigns step ids in call order. Deploy a workflow with a new step 4 and
+a task saved up to step 6 replays the NEW step 4 against the OLD saved one: `input_hash`
+differs → `NonDeterminism` → retried forever (B-40). Tasks parked for approval for days can't be
+drained first.
+
+**Version pinning.** `tasks.workflow_version INT NOT NULL DEFAULT 1` (migration 003), set at
+creation to the code's `CURRENT_WORKFLOW_VERSION`. The code keeps every live version side by
+side, `WORKFLOWS = { 1: runTaskV1, 2: runTaskV2 }`, and a task always replays the code it
+started with. Rules:
+- A change that adds, removes or reorders steps, or changes a step's args, is a NEW version.
+  Editing an existing version is a bug; replay reports it as `NonDeterminism`, which stays on
+  the retry path (D-34) so rolling the deploy back heals the task.
+- A version is deleted only when `SELECT count(*) FROM tasks WHERE workflow_version = $v AND
+  status NOT IN ('DONE','FAILED')` is 0.
+
+**Rolling deploys.** Each worker claims only the versions it has (§5.2 gets one more condition,
+still one atomic statement): `AND workflow_version = ANY($myVersions)`. An old pod never sees a
+v2 task; once every pod is new, every version is claimable.
+
+**Observability.** JSON logs through pino (already inside Fastify), every line carrying
+`workerId`, plus `taskId`, `fencingToken` and, where there is one, `stepId`. As built (PHX-070):
+`src/log.ts`; written **synchronously** (pino's default buffer would lose the last lines before a
+`kill -9`); one `step N saved` line per saved step. Exceptions: the failpoint line stays on
+`console.error` (printed right before SIGKILL) and the one-shot `migrate` prints plain text. A takeover shows as the same `taskId` with a
+higher `fencingToken`: that is the trace across takeovers. Two alert queries:
+- stuck task: `status = 'RUNNING'` and no new `events` row for `STUCK_TASK_MINUTES`;
+- stuck delivery: outbox `PENDING` with `created_at` older than `STUCK_OUTBOX_MINUTES`.
+OpenTelemetry tracing is deferred until there is more than one host.
+
+As built (PHX-071, D-43): `GET /alerts` → `{ stuckTasks, stuckDeliveries }` (two empty lists = healthy),
+for a monitor to poll. "Progress" = `tasks.updated_at` (every guarded save and the claim set it;
+a renew does not). `STUCK_TASK_MINUTES` = 20 (above the 15 min `OVERLOAD_MAX_WAIT_MS`, so waiting
+out a provider outage isn't an alarm); `STUCK_OUTBOX_MINUTES` = 10 (8 dispatcher attempts end in
+about 4 min). WAITING_APPROVAL is never "stuck": it may legitimately wait for days.

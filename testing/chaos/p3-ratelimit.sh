@@ -15,7 +15,7 @@ trap 'faults "{\"rate429\":0}" || true' EXIT # never leave the stack rate limite
 faults '{"rate429":0.3,"retryAfterS":null}' # no Retry-After: exercises the backoff path
 
 first=$(sql "INSERT INTO tasks (goal, input) SELECT 'ratelimit ' || g, '{\\\"sources\\\":[\\\"a\\\",\\\"b\\\",\\\"c\\\"]}'
-  FROM generate_series(1, 20) g RETURNING task_id" | head -1)
+  FROM generate_series(1, 20) g RETURNING task_id" | sed -n 1p)
 for i in $(seq 1 180); do
   [ "$(sql "SELECT count(*) FROM tasks WHERE task_id >= $first AND status IN ('PENDING','RUNNING')")" = 0 ] && break
   [ "$i" = 180 ] && fail "tasks from id $first not finished after 180 s"

@@ -10,7 +10,7 @@ let drop: () => Promise<void>;
 let api: ReturnType<typeof buildApi>;
 const sources = { sources: ["text A", "text B"] };
 const post = (payload: object) => api.inject({ method: "POST", url: "/tasks", payload });
-const row = async (id: number) => (await db.query("SELECT status, input, max_steps, token_budget FROM tasks WHERE task_id = $1", [id])).rows[0];
+const row = async (id: number) => (await db.query("SELECT status, input, max_steps, token_budget, workflow_version FROM tasks WHERE task_id = $1", [id])).rows[0];
 
 beforeAll(async () => {
   ({ pool: db, drop } = await createTestDb("api"));
@@ -18,10 +18,10 @@ beforeAll(async () => {
 });
 afterAll(() => Promise.all([api.close(), drop()]));
 
-it("POST /tasks: 201 { taskId }, a PENDING task with its input and the default limits", async () => {
+it("POST /tasks: 201 { taskId }, a PENDING task on the current workflow (v2, the planner) with its input", async () => {
   const res = await post({ goal: "How do schools price lunch?", input: sources });
   expect(res.statusCode).toBe(201);
-  expect(await row(res.json().taskId)).toEqual({ status: "PENDING", input: sources, max_steps: 200, token_budget: null });
+  expect(await row(res.json().taskId)).toEqual({ status: "PENDING", input: sources, max_steps: 200, token_budget: null, workflow_version: 2 });
 });
 
 it("POST /tasks stores maxSteps and tokenBudget", async () => {
@@ -32,8 +32,8 @@ it("POST /tasks stores maxSteps and tokenBudget", async () => {
 it.each([
   ["no goal", { input: sources }, /goal/],
   ["no input", { goal: "g" }, /input/],
-  ["input the workflow can't run (no sources)", { goal: "g", input: { sources: [] } }, /sources/],
-  ["a bad email", { goal: "g", input: { ...sources, email: { to: "nope", guarantee: "AT_LEAST_ONCE" } } }, /email/],
+  ["an input that's a list, not an object", { goal: "g", input: ["a", "b"] }, /input/],
+  ["an input that's text", { goal: "g", input: "summarise this" }, /input/],
   ["maxSteps 0", { goal: "g", input: sources, maxSteps: 0 }, /maxSteps/],
 ])("POST /tasks with %s: 400 naming the field, and no task is created", async (_, body, field) => {
   const before = (await db.query("SELECT count(*)::int AS n FROM tasks")).rows[0].n;
@@ -121,4 +121,36 @@ it("the wrong step, or a task that isn't waiting: 409 and nothing changes; no ta
   expect((await act(running, "approve", 1)).statusCode).toBe(409);
   expect((await act(999999, "approve")).statusCode).toBe(404);
   expect((await act(id, "approve", 2, {})).statusCode).toBe(400);
+});
+
+it("GET /alerts: RUNNING with no progress for 20 min and PENDING outbox older than 10 min; healthy rows ignored", async () => {
+  const at = (id: number, status: string, minutesAgo: number) =>
+    db.query(`UPDATE tasks SET status = $2, updated_at = now() - $3 * interval '1 minute' WHERE task_id = $1`, [id, status, minutesAgo]);
+  const stuck = await seedRunningTask(db, "stuck");
+  const busy = await seedRunningTask(db, "waiting out a 15 min outage");
+  const parked = await seedRunningTask(db, "waiting days for approval");
+  await at(stuck, "RUNNING", 25);
+  await at(busy, "RUNNING", 15);
+  await at(parked, "WAITING_APPROVAL", 3_000);
+  const queue = (stepId: number, minutesAgo: number, status = "PENDING") =>
+    db.query(`INSERT INTO outbox (idem_key, task_id, step_id, kind, guarantee, recipient, payload, status, created_at)
+      VALUES (md5(random()::text), $1, $2, 'email', 'AT_LEAST_ONCE', 'a@example.com', '{}', $3, now() - $4 * interval '1 minute')`,
+      [stuck, stepId, status, minutesAgo]);
+  await queue(1, 15);
+  await queue(2, 5);
+  await queue(3, 60, "SENT");
+
+  const { stuckTasks, stuckDeliveries } = (await api.inject({ url: "/alerts" })).json();
+  const mine = [stuck, busy, parked];
+  expect(stuckTasks.filter((t: { taskId: number }) => mine.includes(t.taskId))).toMatchObject([{ taskId: stuck, minutesSinceProgress: 25 }]);
+  expect(stuckDeliveries.filter((d: { taskId: number }) => d.taskId === stuck)).toMatchObject([{ stepId: 1, minutesPending: 15 }]);
+});
+
+it("GET /alerts: a saved step is progress (saveEvent sets updated_at), so the task stops being stuck", async () => {
+  const id = await seedRunningTask(db, "slow but alive");
+  await db.query("UPDATE tasks SET updated_at = now() - interval '25 minutes' WHERE task_id = $1", [id]);
+  const stuckIds = async () => (await api.inject({ url: "/alerts" })).json().stuckTasks.map((t: { taskId: number }) => t.taskId);
+  expect(await stuckIds()).toContain(id);
+  await saveEvent({ taskId: id, stepId: 1, stepType: "t", inputHash: "h", status: "OK", result: "r", error: null, attempts: 1, tokens: 0, fencingToken: 0 }, db);
+  expect(await stuckIds()).not.toContain(id);
 });

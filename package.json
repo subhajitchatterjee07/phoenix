@@ -21,6 +21,7 @@
     "db:migrate": "tsx --env-file=.env src/migrate.ts",
     "fake-llm": "tsx testing/fake-llm.ts",
     "fake-email": "tsx testing/fake-email.ts",
+    "fake-web": "tsx testing/fake-web.ts",
     "chaos:p0": "bash testing/chaos/p0-smoke.sh",
     "seed": "tsx --env-file=.env testing/seed.ts",
     "chaos:p1": "bash testing/chaos/p1-baseline.sh",
@@ -30,7 +31,10 @@
     "chaos:p3": "bash testing/chaos/p3-ratelimit.sh",
     "chaos:p4": "bash testing/chaos/p4-outbox.sh",
     "chaos:p5": "bash testing/chaos/p5-leases.sh",
-    "chaos:p6": "bash testing/chaos/p6-approval.sh"
+    "chaos:p6": "bash testing/chaos/p6-approval.sh",
+    "chaos:p7": "bash testing/chaos/p7-planner.sh",
+    "chaos:p7b": "bash testing/chaos/p7b-tools.sh",
+    "metrics": "tsx testing/metrics/recovery.ts && tsx testing/metrics/chart.ts"
   },
   "repository": {
     "type": "git",
@@ -48,9 +52,11 @@
     "vitest": "5.1.0"
   },
   "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
     "fastify": "5.12.8",
     "openai": "7.57.0",
     "pg": "8.23.1",
+    "pino": "10.4.0",
     "zod": "4.6.7"
   }
 }

@@ -12,13 +12,15 @@ POST /tasks
 ```
 
 ## Plan (step 1's saved result)
+This exact plan runs end to end on the fakes (`tests/web-plan.test.ts`, PHX-077). `web_search` returns
+`{ query, results, topUrl }`, so `$search.topUrl` is the first result's URL.
 ```json
 [
   { "forEach": "$input.schools", "as": "school", "do": [
     { "id": "search", "type": "web_search",
       "args": { "query": "{{school.name}} {{school.city}} school fees" } },
     { "id": "page",   "type": "fetch_page",    "args": { "url": "$search.topUrl" } },
-    { "id": "fees",   "type": "llm_summarize", "args": { "textRef": "$page", "focus": "annual fees in INR" } }
+    { "id": "fees",   "type": "llm_summarize", "args": { "text": "$page", "focus": "annual fees in INR" } }
   ]},
   { "id": "report", "type": "write_report", "args": { "from": "$fees[*]" } }
 ]
@@ -31,8 +33,18 @@ POST /tasks
 | `$search.topUrl` | field of this loop iteration's `search` step result |
 | `$fees[*]` | all `fees` results across iterations |
 
-zod validates: known step types, args shape per type (after resolution), `forEach` points at a
-list, references point at ids defined earlier, total expanded steps ≤ `max_steps`.
+`validatePlan` (src/plan.ts, PHX-051, D-47) checks, before any step runs: known step types, arg
+names and literal values, `forEach` points at a list in the input, total expanded steps ≤
+`max_steps`, and references:
+
+| Reference | Valid when |
+|---|---|
+| `$input.x` | `x` is a key of the task input |
+| `$id`, `$id.field` | `id` is an earlier step in this scope or an enclosing one (never itself) |
+| `$id[*]` | `id` was defined inside a loop that has already finished |
+| `{{name}}`, `{{name.field}}` | `name` is an enclosing loop's `as` |
+
+Arg values that hold references are checked against the schema when the interpreter resolves them.
 
 ## Runner
 ```ts
