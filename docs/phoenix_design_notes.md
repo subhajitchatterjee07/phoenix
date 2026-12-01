@@ -504,3 +504,10 @@ them as not done (extra rule, extra write per step). Visibility comes from logs/
   stays stateless: it logs one line per call, and `docker compose logs` keeps them across a
   kill, so the script counts calls there. `TOOLS_DELAY_MS` (chaos only, like the fake LLM's
   latency) makes the kill land mid-call. Runs in CI (~1.5 min).
+- Real-model proof (REL-04, 1 Dec 2026). Two runs on DeepSeek via OpenRouter, recorded in
+  `docs/proof/` (unedited Postgres rows): plan + calculate + approval + email; and a kill -9
+  mid-task with each step running exactly once. $0.0019 for both. Two findings, logged as gaps
+  (D-55), not fixed for v1.0: (1) the model copied computed values into a plan literal instead
+  of referencing the `calculate` steps, which validation can't detect; (2) it wrapped `$id[*]` in
+  an extra list, which only works because `write_report.from` accepts any values since PHX-058.
+  Releases now get an annotated tag and a GitHub Release page (CONTRIBUTING).
